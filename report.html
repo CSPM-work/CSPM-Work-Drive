@@ -1780,7 +1780,7 @@
     }
 
     // ==================== EXPORT EXCEL (.XLSX) MATCHING FORM.DOCX ====================
-    function imageUrlToJpegBase64(url, fitMode = 'cover', targetW = 960, targetH = 645) {
+    function imageUrlToJpegBase64(url, fitMode = 'cover', targetW = 960, targetH = 645, pad = 16) {
       return new Promise((resolve) => {
         if (!url) return resolve(null);
         const img = new Image();
@@ -1796,16 +1796,27 @@
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, targetW, targetH);
 
+            const innerX = pad;
+            const innerY = pad;
+            const innerW = targetW - pad * 2;
+            const innerH = targetH - pad * 2;
+
             const scale = fitMode === 'contain'
-              ? Math.min(targetW / natW, targetH / natH)
-              : Math.max(targetW / natW, targetH / natH);
+              ? Math.min(innerW / natW, innerH / natH)
+              : Math.max(innerW / natW, innerH / natH);
             const drawW = natW * scale;
             const drawH = natH * scale;
-            const offsetX = (targetW - drawW) / 2;
-            const offsetY = (targetH - drawH) / 2;
+            const offsetX = innerX + (innerW - drawW) / 2;
+            const offsetY = innerY + (innerH - drawH) / 2;
 
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(innerX, innerY, innerW, innerH);
+            ctx.clip();
             ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            ctx.restore();
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
             resolve({ base64: dataUrl, width: targetW, height: targetH });
           } catch (err) {
             console.warn('Canvas conversion failed for image:', url, err);
@@ -1847,12 +1858,12 @@
 
         // 6-column grid so we can cleanly split 3-column info rows (2+2+2) and 2-column photo rows (3+3)
         ws.columns = [
-          { width: 16 }, // A
-          { width: 16 }, // B
-          { width: 16 }, // C
-          { width: 16 }, // D
-          { width: 16 }, // E
-          { width: 16 }  // F
+          { width: 14 }, // A
+          { width: 14 }, // B
+          { width: 14 }, // C
+          { width: 14 }, // D
+          { width: 14 }, // E
+          { width: 14 }  // F
         ];
 
         const thinBorder = {
@@ -2085,7 +2096,7 @@
             ws.mergeCells(capRow, 1, capRow, 3);
             ws.mergeCells(capRow, 4, capRow, 6);
 
-            ws.getRow(imgRow).height = 172;
+            ws.getRow(imgRow).height = 196;
             ws.getRow(capRow).height = 24;
             applyRangeBorder(imgRow, 1, capRow, 6);
 
@@ -2100,11 +2111,11 @@
 
               label.textContent = `กำลังฝังรูปที่ ${i + side + 1}/${reportPhotos.length}...`;
               const excelFitMode = (imageFitContain && !ph.isCropped) ? 'contain' : 'cover';
-              const converted = await imageUrlToJpegBase64(ph.dataUrl, excelFitMode, 960, 645);
+              const converted = await imageUrlToJpegBase64(ph.dataUrl, excelFitMode, 960, 645, 16);
               if (converted && converted.base64) {
                 const imgId = wb.addImage({ base64: converted.base64, extension: 'jpeg' });
                 ws.addImage(imgId, {
-                  tl: { col: (colStart - 1) + 0.03, row: (imgRow - 1) + 0.03 },
+                  tl: { col: colStart - 1, row: imgRow - 1 },
                   br: { col: (colStart - 1) + 3, row: imgRow },
                   editAs: 'oneCell'
                 });
