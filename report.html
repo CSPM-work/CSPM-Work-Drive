@@ -1919,8 +1919,8 @@
         if (LOGO_DATA_URL && LOGO_DATA_URL.startsWith('data:image/png;base64,')) {
           const logoId = wb.addImage({ base64: LOGO_DATA_URL, extension: 'png' });
           ws.addImage(logoId, {
-            tl: { col: 0.08, row: 1.05 },
-            br: { col: 0.92, row: 2.95 },
+            tl: { col: 0.05, row: 1.05 },
+            br: { col: 1, row: 2.95 },
             editAs: 'oneCell'
           });
         }
@@ -2104,8 +2104,8 @@
               if (converted && converted.base64) {
                 const imgId = wb.addImage({ base64: converted.base64, extension: 'jpeg' });
                 ws.addImage(imgId, {
-                  tl: { col: (colStart - 1) + 0.06, row: (imgRow - 1) + 0.05 },
-                  br: { col: (colStart - 1) + 2.94, row: (imgRow - 1) + 0.95 },
+                  tl: { col: (colStart - 1) + 0.03, row: (imgRow - 1) + 0.03 },
+                  br: { col: (colStart - 1) + 3, row: imgRow },
                   editAs: 'oneCell'
                 });
               } else {
