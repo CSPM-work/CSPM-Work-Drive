@@ -1780,33 +1780,33 @@
     }
 
     // ==================== EXPORT EXCEL (.XLSX) MATCHING FORM.DOCX ====================
-    function imageUrlToJpegBase64(url, maxDim = 900) {
+    function imageUrlToJpegBase64(url, fitMode = 'cover', targetW = 960, targetH = 645) {
       return new Promise((resolve) => {
         if (!url) return resolve(null);
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
           try {
-            let w = img.naturalWidth || img.width;
-            let h = img.naturalHeight || img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-            }
+            const natW = img.naturalWidth || img.width;
+            const natH = img.naturalHeight || img.height;
             const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
+            canvas.width = targetW;
+            canvas.height = targetH;
             const ctx = canvas.getContext('2d');
             ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-            resolve({ base64: dataUrl, width: w, height: h });
+            ctx.fillRect(0, 0, targetW, targetH);
+
+            const scale = fitMode === 'contain'
+              ? Math.min(targetW / natW, targetH / natH)
+              : Math.max(targetW / natW, targetH / natH);
+            const drawW = natW * scale;
+            const drawH = natH * scale;
+            const offsetX = (targetW - drawW) / 2;
+            const offsetY = (targetH - drawH) / 2;
+
+            ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            resolve({ base64: dataUrl, width: targetW, height: targetH });
           } catch (err) {
             console.warn('Canvas conversion failed for image:', url, err);
             resolve(null);
@@ -1919,8 +1919,9 @@
         if (LOGO_DATA_URL && LOGO_DATA_URL.startsWith('data:image/png;base64,')) {
           const logoId = wb.addImage({ base64: LOGO_DATA_URL, extension: 'png' });
           ws.addImage(logoId, {
-            tl: { col: 0.08, row: 0.45 },
-            ext: { width: 105, height: 34 }
+            tl: { col: 0.08, row: 1.05 },
+            br: { col: 0.92, row: 2.95 },
+            editAs: 'oneCell'
           });
         }
 
@@ -1963,7 +1964,7 @@
 
           // ===== FM-FS-18 TABLE 1: CHECKBOX STATUS (Row 12) =====
           ws.mergeCells('A12:F12');
-          ws.getRow(12).height = 64;
+          ws.getRow(12).height = 88;
           const validBox = fm18InstallStatus === 'valid' ? '☑' : '☐';
           const invalidBox = fm18InstallStatus === 'invalid' ? '☑' : '☐';
           ws.getCell('A12').value = {
@@ -2084,7 +2085,7 @@
             ws.mergeCells(capRow, 1, capRow, 3);
             ws.mergeCells(capRow, 4, capRow, 6);
 
-            ws.getRow(imgRow).height = 165;
+            ws.getRow(imgRow).height = 172;
             ws.getRow(capRow).height = 24;
             applyRangeBorder(imgRow, 1, capRow, 6);
 
@@ -2098,20 +2099,14 @@
               capCell.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
 
               label.textContent = `กำลังฝังรูปที่ ${i + side + 1}/${reportPhotos.length}...`;
-              const converted = await imageUrlToJpegBase64(ph.dataUrl, 900);
+              const excelFitMode = (imageFitContain && !ph.isCropped) ? 'contain' : 'cover';
+              const converted = await imageUrlToJpegBase64(ph.dataUrl, excelFitMode, 960, 645);
               if (converted && converted.base64) {
                 const imgId = wb.addImage({ base64: converted.base64, extension: 'jpeg' });
-                const maxW = 310;
-                const maxH = 198;
-                let drawW = converted.width;
-                let drawH = converted.height;
-                const ratio = Math.min(maxW / drawW, maxH / drawH);
-                drawW = Math.round(drawW * ratio);
-                drawH = Math.round(drawH * ratio);
-
                 ws.addImage(imgId, {
-                  tl: { col: (colStart - 1) + 0.12, row: (imgRow - 1) + 0.08 },
-                  ext: { width: drawW, height: drawH }
+                  tl: { col: (colStart - 1) + 0.06, row: (imgRow - 1) + 0.05 },
+                  br: { col: (colStart - 1) + 2.94, row: (imgRow - 1) + 0.95 },
+                  editAs: 'oneCell'
                 });
               } else {
                 ws.getCell(imgRow, colStart).value = ph.dataUrl;
