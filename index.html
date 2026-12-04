@@ -929,7 +929,17 @@
       </div>
 
       <!-- ==================== VIEW 2: DATE ALBUM DETAIL & PHOTO UPLOAD ==================== -->
-      <div id="album-detail-view" class="hidden">
+      <div id="album-detail-view" class="hidden relative">
+        <!-- Drag & Drop Overlay for uploading photos from PC -->
+        <div id="album-drop-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none">
+          <div class="max-w-md w-full rounded-3xl border-4 border-dashed border-[#EB2D2D] bg-white/95 dark:bg-slate-900/95 p-8 text-center shadow-2xl">
+            <div class="w-16 h-16 rounded-2xl bg-[#EB2D2D]/10 text-[#EB2D2D] flex items-center justify-center mx-auto mb-4">
+              <i data-lucide="upload-cloud" class="w-9 h-9"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900">วางรูปภาพเพื่อเพิ่มลงอัลบั้ม</h3>
+            <p class="text-xs text-slate-500 mt-1.5">ปล่อยเมาส์เพื่อนำเข้ารูปภาพทั้งหมดลงในอัลบั้มนี้ทันที</p>
+          </div>
+        </div>
         <!-- Breadcrumb & Header -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-6 shadow-2xs">
           <!-- Full 4-Level Breadcrumb inside Photo View -->
@@ -6936,12 +6946,19 @@ function openNewAlbumModal() {
       const targetUrl = qs ? `report.html?${qs}` : 'report.html';
       window.open(targetUrl, '_blank');
     }
-    // ==================== PHOTO COMPRESSION & WATERMARK ====================
-    async function handleFilesSelected(event) {
-      const files = Array.from(event.target.files);
-      if (!files.length) return;
+    // ==================== PHOTO COMPRESSION, DRAG & DROP UPLOAD ====================
+    async function processSelectedImageFiles(fileList) {
+      const rawFiles = Array.from(fileList || []);
+      const files = rawFiles.filter(f =>
+        f && ((f.type && f.type.startsWith('image/')) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name || ''))
+      );
+      if (!files.length) {
+        if (rawFiles.length > 0) alert('กรุณาเลือกหรือลากเฉพาะไฟล์รูปภาพ (JPG, PNG, WebP) เท่านั้น');
+        return;
+      }
 
       const album = albums.find(a => a.id === activeAlbumId);
+      if (!album) return;
       const addWatermark = false;
 
       pendingUploadItems = [];
@@ -6954,15 +6971,68 @@ function openNewAlbumModal() {
           id: 'ph-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
           dataUrl: compressed.dataUrl,
           sizeBytes: compressed.sizeBytes,
-          caption: file.name.replace(/\.[^/.]+$/, ''),
+          caption: (file.name || 'photo').replace(/\.[^/.]+$/, ''),
           takenBy: currentUser.name,
           timestamp: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
         });
       }
 
       renderUploadPreviewList();
+    }
+
+    async function handleFilesSelected(event) {
+      await processSelectedImageFiles(event.target.files);
       event.target.value = '';
     }
+
+    // Drag & Drop images directly from PC onto the Album Detail View
+    (function initAlbumDragAndDrop() {
+      let dragDepth = 0;
+      const isAlbumDropReady = () => {
+        if (!activeAlbumId || !currentUser) return false;
+        const detailView = document.getElementById('album-detail-view');
+        const uploadModal = document.getElementById('upload-modal');
+        return !!(detailView && !detailView.classList.contains('hidden') && (!uploadModal || uploadModal.classList.contains('hidden')));
+      };
+      const hasDraggedFiles = (e) => {
+        const dt = e && e.dataTransfer;
+        if (!dt || !dt.types) return false;
+        return Array.from(dt.types).includes('Files');
+      };
+      const setOverlayVisible = (show) => {
+        const ov = document.getElementById('album-drop-overlay');
+        if (!ov) return;
+        ov.classList.toggle('hidden', !show);
+        if (show) lucide.createIcons();
+      };
+
+      window.addEventListener('dragenter', (e) => {
+        if (!isAlbumDropReady() || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        dragDepth++;
+        setOverlayVisible(true);
+      });
+      window.addEventListener('dragover', (e) => {
+        if (!isAlbumDropReady() || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      });
+      window.addEventListener('dragleave', (e) => {
+        if (!hasDraggedFiles(e)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) setOverlayVisible(false);
+      });
+      window.addEventListener('drop', async (e) => {
+        dragDepth = 0;
+        setOverlayVisible(false);
+        if (!isAlbumDropReady() || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        const droppedFiles = e.dataTransfer && e.dataTransfer.files;
+        if (droppedFiles && droppedFiles.length > 0) {
+          await processSelectedImageFiles(droppedFiles);
+        }
+      });
+    })();
 
     function compressAndWatermarkImage(file, album, addWatermark) {
       return new Promise((resolve) => {
@@ -7204,7 +7274,7 @@ function openNewAlbumModal() {
             <i data-lucide="camera" class="w-7 h-7"></i>
           </div>
           <h3 class="font-semibold text-slate-800">ยังไม่มีภาพถ่ายในวันที่ ${escapeHtml(album ? album.thaiDate : '')}</h3>
-          <p class="text-xs text-slate-400 mt-1 mb-4">กดปุ่ม "ถ่ายรูปทันที" จากกล้องมือถือ หรือ "อัปโหลดรูปจากเครื่อง"</p>
+          <p class="text-xs text-slate-400 mt-1 mb-4">กดปุ่ม "ถ่ายรูปทันที", "อัปโหลดรูปจากเครื่อง" หรือลากรูปภาพจากคอมพิวเตอร์มาวางในหน้านี้ได้เลย</p>
           <button onclick="document.getElementById('gallery-input').click()" class="px-4 py-2 btn-cspm-primary text-xs font-medium rounded-xl cursor-pointer">
             อัปโหลดรูปภาพแรก
           </button>`;
