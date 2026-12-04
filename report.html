@@ -449,7 +449,7 @@
           <td colspan="3">
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">ชื่อลูกค้า :</span>
-              <input id="f-customer" type="text" placeholder="ระบุชื่อลูกค้า" oninput="syncCommonField(\'customer\', this.value)" class="form-inline-input" />
+              <input id="f-customer" type="text" placeholder="ระบุชื่อลูกค้า" oninput="syncCommonField('customer', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
@@ -457,7 +457,7 @@
           <td colspan="3">
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">สถานที่ :</span>
-              <input id="f-location" type="text" placeholder="ระบุสถานที่ / อาคาร / Site งาน" oninput="syncCommonField(\'location\', this.value)" class="form-inline-input" />
+              <input id="f-location" type="text" placeholder="ระบุสถานที่ / อาคาร / Site งาน" oninput="syncCommonField('location', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
@@ -465,19 +465,19 @@
           <td>
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">ระบบ :</span>
-              <input id="f-system" type="text" placeholder="เช่น Fire Protection / UPS" oninput="syncCommonField(\'system\', this.value)" class="form-inline-input" />
+              <input id="f-system" type="text" placeholder="เช่น Fire Protection / UPS" oninput="syncCommonField('system', this.value)" class="form-inline-input" />
             </div>
           </td>
           <td>
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">ผลิตภัณฑ์ :</span>
-              <input id="f-product" type="text" placeholder="ระบุชื่อผลิตภัณฑ์" oninput="syncCommonField(\'product\', this.value)" class="form-inline-input" />
+              <input id="f-product" type="text" placeholder="ระบุชื่อผลิตภัณฑ์" oninput="syncCommonField('product', this.value)" class="form-inline-input" />
             </div>
           </td>
           <td>
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">รุ่น/ขนาด :</span>
-              <input id="f-model" type="text" placeholder="ระบุรุ่น/ขนาด" oninput="syncCommonField(\'model\', this.value)" class="form-inline-input" />
+              <input id="f-model" type="text" placeholder="ระบุรุ่น/ขนาด" oninput="syncCommonField('model', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
@@ -491,13 +491,13 @@
           <td>
             <div class="flex items-center gap-1.5">
               <span class="shrink-0">เลขงาน :</span>
-              <input id="f-jobno" type="text" placeholder="เช่น JOB-2026-XXX" oninput="syncCommonField(\'jobno\', this.value)" class="form-inline-input" />
+              <input id="f-jobno" type="text" placeholder="เช่น JOB-2026-XXX" oninput="syncCommonField('jobno', this.value)" class="form-inline-input" />
             </div>
           </td>
           <td>
             <div class="flex items-center gap-1.5">
               <span class="shrink-0">วันที่ปฏิบัติงาน :</span>
-              <input id="f-date" type="text" placeholder="เช่น 30/11/2569" oninput="syncCommonField(\'date\', this.value)" class="form-inline-input" />
+              <input id="f-date" type="text" placeholder="เช่น 30/11/2569" oninput="syncCommonField('date', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
@@ -1968,10 +1968,8 @@
           const invalidBox = fm18InstallStatus === 'invalid' ? '☑' : '☐';
           ws.getCell('A12').value = {
             richText: [
-              { font: boldFont, text: 'การติดตั้งและสภาพแวดล้อมในการทำงานถูกต้องหรือไม่ :
-' },
-              { font: baseFont, text: `      ${validBox} ถูกต้อง
-      ${invalidBox} ไม่ถูกต้อง` }
+              { font: boldFont, text: 'การติดตั้งและสภาพแวดล้อมในการทำงานถูกต้องหรือไม่ :\n' },
+              { font: baseFont, text: `      ${validBox} ถูกต้อง\n      ${invalidBox} ไม่ถูกต้อง` }
             ]
           };
           ws.getCell('A12').alignment = { vertical: 'top', wrapText: true };
