@@ -1213,7 +1213,7 @@
           </div>
           <select id="album-dept" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#EB2D2D] outline-none"></select>
           <label class="inline-flex items-center gap-2 mt-2 cursor-pointer select-none">
-            <input id="album-skip-dept" type="checkbox" onchange="onAlbumSkipDeptToggle()" class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
+            <input id="album-skip-dept" type="checkbox" onchange="onCustomerSkipCheckboxChange('dept')" class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
             <span class="text-xs font-medium text-slate-600">ไม่เลือกสังกัด (ข้ามขั้นตอนสังกัด เพราะมีสังกัดเดียว)</span>
           </label>
           <div id="modal-add-dept-box" class="hidden mt-2 flex gap-2">
@@ -1236,7 +1236,7 @@
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-sm focus:border-[#EB2D2D] outline-none" />
           <datalist id="product-suggestions"></datalist>
           <label class="inline-flex items-center gap-2 mt-2 cursor-pointer select-none">
-            <input id="album-skip-product" type="checkbox" onchange="onAlbumSkipProductToggle()" class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
+            <input id="album-skip-product" type="checkbox" onchange="onCustomerSkipCheckboxChange('product')" class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
             <span class="text-xs font-medium text-slate-600">ไม่เลือก Product (ข้ามขั้นตอน Product เพราะมี Product เดียว)</span>
           </label>
         </div>
@@ -2793,6 +2793,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         } else if (cb && cb.checked) {
           refreshCustBranchSuggestions(val);
         }
+        if (val) applyCustomerSkipPrefToModal(val);
       }
     }
 
@@ -4826,6 +4827,81 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       return matched.length > 0 && matched.every(isNoProductAlbum);
     }
 
+    const CUSTOMER_SKIP_PREFS_KEY = 'cspm_workdrive_cust_skip_prefs_v1';
+
+    function getCustomerSkipPrefsMap() {
+      try {
+        const raw = localStorage.getItem(CUSTOMER_SKIP_PREFS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveCustomerSkipPref(clientName, skipDeptVal, skipProdVal) {
+      const key = String(clientName || '').trim().toLowerCase();
+      if (!key) return;
+      const mapObj = getCustomerSkipPrefsMap();
+      const prev = mapObj[key] || { skipDept: false, skipProduct: false };
+      mapObj[key] = {
+        skipDept: typeof skipDeptVal === 'boolean' ? skipDeptVal : !!prev.skipDept,
+        skipProduct: typeof skipProdVal === 'boolean' ? skipProdVal : !!prev.skipProduct
+      };
+      try {
+        localStorage.setItem(CUSTOMER_SKIP_PREFS_KEY, JSON.stringify(mapObj));
+      } catch (e) {}
+    }
+
+    function getCustomerSkipPref(clientName) {
+      const key = String(clientName || '').trim().toLowerCase();
+      if (!key) return { skipDept: false, skipProduct: false };
+      const mapObj = getCustomerSkipPrefsMap();
+      const pref = mapObj[key];
+      if (pref && typeof pref === 'object') {
+        return { skipDept: !!pref.skipDept, skipProduct: !!pref.skipProduct };
+      }
+      // Fallback: infer from existing albums under this Customer
+      const matched = albums.filter(a => !a.isSystemLogContainer && getAlbumType(a) === 'customer' && String(a.client || '').trim().toLowerCase() === key);
+      if (matched.length > 0) {
+        return {
+          skipDept: matched.every(isNoDeptAlbum),
+          skipProduct: matched.every(isNoProductAlbum)
+        };
+      }
+      return { skipDept: false, skipProduct: false };
+    }
+
+    function applyCustomerSkipPrefToModal(clientName) {
+      const typeEl = document.getElementById('album-type');
+      if (!typeEl || typeEl.value !== 'customer') return;
+      const cleanClient = String(clientName || '').trim();
+      if (!cleanClient) return;
+      const pref = getCustomerSkipPref(cleanClient);
+      const skipDeptCb = document.getElementById('album-skip-dept');
+      const skipProdCb = document.getElementById('album-skip-product');
+      if (skipDeptCb) skipDeptCb.checked = !!pref.skipDept;
+      if (skipProdCb) skipProdCb.checked = !!pref.skipProduct;
+      onAlbumSkipDeptToggle();
+      onAlbumSkipProductToggle();
+    }
+
+    function onCustomerSkipCheckboxChange(which) {
+      if (which === 'dept') onAlbumSkipDeptToggle();
+      if (which === 'product') onAlbumSkipProductToggle();
+      const typeEl = document.getElementById('album-type');
+      const clientEl = document.getElementById('album-client');
+      if (typeEl && typeEl.value === 'customer' && clientEl && clientEl.value.trim()) {
+        const skipDeptCb = document.getElementById('album-skip-dept');
+        const skipProdCb = document.getElementById('album-skip-product');
+        saveCustomerSkipPref(
+          clientEl.value.trim(),
+          skipDeptCb ? !!skipDeptCb.checked : undefined,
+          skipProdCb ? !!skipProdCb.checked : undefined
+        );
+      }
+    }
+
     // Major Customer (ลูกค้ารายใหญ่): Customer (HQ) -> หน่วยงาน/สาขา -> สังกัด -> Product -> วันที่
     function isMajorCustomerAlbum(a) {
       if (!a || a.isSystemLogContainer) return false;
@@ -6450,11 +6526,12 @@ function openNewAlbumModal() {
       const majorCb = document.getElementById('album-is-major-cust');
       const branchInp = document.getElementById('album-cust-branch');
       if (majorCb) majorCb.checked = !!isMajorHere;
+      const custPref = (targetType === 'customer' && navPath.client) ? getCustomerSkipPref(navPath.client) : { skipDept: false, skipProduct: false };
       const skipDeptCb = document.getElementById('album-skip-dept');
-      const isSkipDeptHere = navPath.dept === NO_DEPT_TOKEN || navPath.product === NO_DEPT_TOKEN;
+      const isSkipDeptHere = (navPath.dept === NO_DEPT_TOKEN || navPath.product === NO_DEPT_TOKEN) || (targetType === 'customer' && !!navPath.client && custPref.skipDept);
       if (skipDeptCb) skipDeptCb.checked = !!isSkipDeptHere;
       const skipProdCb = document.getElementById('album-skip-product');
-      const isSkipHere = navPath.product === NO_PRODUCT_TOKEN || navPath.facCustomer === NO_PRODUCT_TOKEN;
+      const isSkipHere = (navPath.product === NO_PRODUCT_TOKEN || navPath.facCustomer === NO_PRODUCT_TOKEN) || (targetType === 'customer' && !!navPath.client && custPref.skipProduct);
       if (skipProdCb) skipProdCb.checked = !!isSkipHere;
       if (isMajorHere) {
         if (branchInp) branchInp.value = (navPath.dept && navPath.dept !== '__DIRECT_FAC__' && navPath.dept !== NO_DEPT_TOKEN) ? navPath.dept : '';
@@ -6550,7 +6627,12 @@ function openNewAlbumModal() {
         const scRegionVal = (document.getElementById('album-album-sc-center') ? document.getElementById('album-album-sc-center').value : '').trim();
         const custFieldVal = (document.getElementById('album-fac-customer') ? document.getElementById('album-fac-customer').value : '').trim();
         const rawClientInp = (document.getElementById('album-client') ? document.getElementById('album-client').value : '').trim();
-        const skipDept = albumType === 'safety' || (albumType === 'customer' && !!(document.getElementById('album-skip-dept') && document.getElementById('album-skip-dept').checked));
+        const rawCustSkipDept = albumType === 'customer' && !!(document.getElementById('album-skip-dept') && document.getElementById('album-skip-dept').checked);
+        const rawCustSkipProd = albumType === 'customer' && !!(document.getElementById('album-skip-product') && document.getElementById('album-skip-product').checked);
+        if (albumType === 'customer' && rawClientInp) {
+          saveCustomerSkipPref(rawClientInp, rawCustSkipDept, rawCustSkipProd);
+        }
+        const skipDept = albumType === 'safety' || rawCustSkipDept;
         const skipProduct = !!(document.getElementById('album-skip-product') && document.getElementById('album-skip-product').checked);
         const prodFieldVal = skipProduct ? '' : (document.getElementById('album-product') ? document.getElementById('album-product').value : '').trim();
         const rawThaiDate = (document.getElementById('album-thai-date') ? document.getElementById('album-thai-date').value : '').trim();
@@ -6697,6 +6779,21 @@ function openNewAlbumModal() {
           coverPosition: finalCover ? (pendingNewAlbumCoverPos || '50% 50%') : '50% 50%',
           photos: []
         };
+        if (albumType === 'customer' && (rawCustSkipDept || rawCustSkipProd)) {
+          const cKey = client.trim().toLowerCase();
+          albums.forEach(a => {
+            if (!a || a.isSystemLogContainer || getAlbumType(a) !== 'customer') return;
+            if (String(a.client || '').trim().toLowerCase() !== cKey) return;
+            if (rawCustSkipDept) {
+              a.skipDept = true;
+              a.dept = '';
+            }
+            if (rawCustSkipProd) {
+              a.skipProduct = true;
+              a.product = '';
+            }
+          });
+        }
         albums.unshift(newAlb);
         const fullNewAlbTitle = formatFullAlbumSyncLabel(newAlb) || `${client} • ${dept} • ${product} (${thaiDate})`;
         recordActivityLog('create_album', {
