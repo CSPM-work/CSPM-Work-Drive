@@ -848,7 +848,7 @@
               <i data-lucide="building-2" class="w-5 h-5"></i>
             </div>
             <div>
-              <p class="text-xs text-slate-400">Facility Services / Customer</p>
+              <p class="text-xs text-slate-400">CSPM Facility Services / Customer / Safety</p>
               <p id="stat-customers" class="text-xl font-bold text-slate-900">0</p>
             </div>
           </div>
@@ -874,8 +874,8 @@
           </div>
         </div>
 
-        <!-- Customer / Facility Services tabs (top level only) -->
-        <div id="type-tabs" class="mb-5 grid grid-cols-2 gap-2.5 p-1.5 bg-slate-100/90 rounded-2xl border-2 border-slate-200/90 shadow-sm"></div>
+        <!-- Customer / CSPM Facility Services tabs (top level only) -->
+        <div id="type-tabs" class="mb-5 grid grid-cols-3 gap-2 sm:gap-2.5 p-1.5 bg-slate-100/90 rounded-2xl border-2 border-slate-200/90 shadow-sm"></div>
 
         <!-- Hierarchical Breadcrumb & Action Toolbar -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
@@ -890,6 +890,19 @@
               <i data-lucide="folder-plus" class="w-4 h-4 text-[#EB2D2D]"></i>
               <span id="contextual-add-label">เพิ่มลูกค้าใหม่</span>
             </button>
+
+            <div class="relative flex items-center">
+              <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-[#EB2D2D] absolute left-2.5 pointer-events-none"></i>
+              <select id="folder-sort-select" onchange="setFolderSortMode(this.value)" title="เรียงลำดับโฟลเดอร์"
+                class="pl-8 pr-7 py-2 rounded-xl bg-[#F5F7FA] hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 focus:border-[#EB2D2D] outline-none transition cursor-pointer appearance-none">
+                <option value="custom">เรียง: ค่าเริ่มต้น</option>
+                <option value="name-asc">ตัวอักษร: ก–ฮ / A–Z</option>
+                <option value="name-desc">ตัวอักษร: ฮ–ก / Z–A</option>
+                <option value="date-desc">วันที่: ใหม่ → เก่า</option>
+                <option value="date-asc">วันที่: เก่า → ใหม่</option>
+              </select>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2 pointer-events-none"></i>
+            </div>
 
             <div class="flex items-center gap-1 bg-[#F5F7FA] p-1 rounded-xl border border-slate-200">
               <button id="btn-grid" onclick="setViewMode('grid')" class="p-1.5 rounded-lg bg-white text-[#EB2D2D] shadow-2xs transition cursor-pointer" title="มุมมองตาราง">
@@ -1083,24 +1096,27 @@
         </button>
       </div>
       <form onsubmit="createAlbum(event)" novalidate class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
-        <!-- ผังโครงสร้างหลัก: Facility Services / Customer -->
+        <!-- ผังโครงสร้างหลัก: CSPM Facility Services / Customer -->
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1.5">โครงสร้างหลัก *</label>
           <input type="hidden" id="album-type" value="facility" />
-          <div class="grid grid-cols-2 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200/80">
-            <button type="button" id="album-type-btn-facility" onclick="setNewAlbumType('facility')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 transition cursor-pointer">
-              <i data-lucide="factory" class="w-3.5 h-3.5"></i> Facility Services
+          <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200/80">
+            <button type="button" id="album-type-btn-facility" onclick="setNewAlbumType('facility')" class="py-2 px-2 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="factory" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">CSPM Facility Services</span>
             </button>
-            <button type="button" id="album-type-btn-customer" onclick="setNewAlbumType('customer')" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
-              <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Customer
+            <button type="button" id="album-type-btn-customer" onclick="setNewAlbumType('customer')" class="py-2 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="building-2" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">Customer</span>
+            </button>
+            <button type="button" id="album-type-btn-safety" onclick="setNewAlbumType('safety')" class="py-2 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">Safety</span>
             </button>
           </div>
         </div>
 
-        <!-- Facility Services Branch Selector (ตามผัง: Fire & Security Service / Air Conditioning Services / UPS Services / Service Center) -->
+        <!-- CSPM Facility Services Branch Selector (ตามผัง: Fire & Security Service / Air Conditioning Services / UPS Services / Service Center) -->
         <div id="album-fac-branch-wrap" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
           <div class="flex items-center justify-between">
-            <label class="text-xs font-bold text-slate-800">หมวดใน Facility Services *</label>
+            <label class="text-xs font-bold text-slate-800">หมวดใน CSPM Facility Services *</label>
             <span class="text-[10px] px-2 py-0.5 rounded bg-red-50 text-[#EB2D2D] font-semibold">ตามผังโครงสร้าง</span>
           </div>
           <select id="album-fac-branch" onchange="onAlbumDiagramBranchChange()"
@@ -1158,7 +1174,7 @@
           <input id="album-is-sc" type="checkbox" onchange="syncNewAlbumModeUi()" />
         </div>
 
-        <!-- Step 1: Customer / Facility Services Name -->
+        <!-- Step 1: Customer / CSPM Facility Services Name -->
         <div id="album-client-field-wrap">
           <label id="album-client-label" class="block text-xs font-semibold text-slate-600 mb-1">1. ชื่อลูกค้า (Customer Name) *</label>
           <input id="album-client" oninput="syncNewAlbumTypeFromClient()" type="text" list="customer-suggestions" placeholder="พิมพ์หรือเลือกชื่อลูกค้า เช่น GLO หรือ บจก. สยามคลาวด์ เซอร์วิส"
@@ -1225,7 +1241,7 @@
           </label>
         </div>
 
-        <!-- Facility Services (Non-SC): Division & Team -->
+        <!-- CSPM Facility Services (Non-SC): Division & Team -->
         <div id="album-fac-div-wrap" class="hidden">
           <label class="block text-xs font-semibold text-slate-600 mb-1">2. Division *</label>
           <input id="album-fac-division" type="text" list="fac-division-suggestions" placeholder="เช่น Division 1, Fire Division..."
@@ -2619,12 +2635,12 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     // ==================== CUSTOMER / FACILITY ====================
     // Every album belongs to a group: "customer" or "facility" (album.type).
     // Older albums without a type: names containing "GLO" -> Customer, everything else -> Facility.
-    const TYPE_LABELS = { customer: 'Customer', facility: 'Facility Services' };
+    const TYPE_LABELS = { customer: 'Customer', facility: 'CSPM Facility Services', safety: 'Safety' };
     const TYPE_TAB_KEY = 'cspm_workdrive_type_tab_v1';
     let currentAlbumType = 'facility';
     try {
       const savedTab = localStorage.getItem(TYPE_TAB_KEY);
-      if (savedTab === 'customer' || savedTab === 'facility') currentAlbumType = savedTab;
+      if (savedTab === 'customer' || savedTab === 'facility' || savedTab === 'safety') currentAlbumType = savedTab;
     } catch (e) {}
 
     function typeLabel(t) { return TYPE_LABELS[t] || String(t || ''); }
@@ -2632,8 +2648,12 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     function isGloClient(name) { return /\bglo\b/i.test(String(name || '')); }
 
     function getAlbumType(a) {
-      if (a && (a.type === 'customer' || a.type === 'facility')) return a.type;
+      if (a && (a.type === 'customer' || a.type === 'facility' || a.type === 'safety')) return a.type;
       return isGloClient(a && a.client) ? 'customer' : 'facility';
+    }
+
+    function isSafetyAlbum(a) {
+      return !!(a && !a.isSystemLogContainer && getAlbumType(a) === 'safety');
     }
 
     // Group of an existing folder name (null when the name is new)
@@ -2649,7 +2669,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     function normalizeAlbumTypes() {
       let changed = false;
       albums.forEach(a => {
-        if (a && !a.isSystemLogContainer && a.type !== 'customer' && a.type !== 'facility') {
+        if (a && !a.isSystemLogContainer && a.type !== 'customer' && a.type !== 'facility' && a.type !== 'safety') {
           a.type = getAlbumType(a);
           changed = true;
         }
@@ -2658,7 +2678,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function setCurrentAlbumType(t) {
-      if (t !== 'customer' && t !== 'facility') return;
+      if (t !== 'customer' && t !== 'facility' && t !== 'safety') return;
       currentAlbumType = t;
       try { localStorage.setItem(TYPE_TAB_KEY, t); } catch (e) {}
     }
@@ -2671,11 +2691,11 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function getTypeCounts() {
-      const sets = { customer: new Set(), facility: new Set() };
+      const sets = { customer: new Set(), facility: new Set(), safety: new Set() };
       albums.forEach(a => {
         if (a && !a.isSystemLogContainer && a.client) sets[getAlbumType(a)].add(a.client);
       });
-      return { customer: sets.customer.size, facility: sets.facility.size };
+      return { customer: sets.customer.size, facility: sets.facility.size, safety: sets.safety.size };
     }
 
     function renderTypeTabs() {
@@ -2683,34 +2703,39 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       if (!box) return;
       if (navPath.client) { box.classList.add('hidden'); return; }
       box.classList.remove('hidden');
-      box.innerHTML = ['facility', 'customer'].map(t => {
+      box.innerHTML = ['facility', 'customer', 'safety'].map(t => {
         const active = t === currentAlbumType;
         const isFac = t === 'facility';
-        const icon = isFac ? 'factory' : 'building-2';
-        const subText = isFac ? 'งานบริการอาคารและระบบ' : 'โครงการลูกค้าองค์กร';
+        const isSafety = t === 'safety';
+        const icon = isFac ? 'factory' : (isSafety ? 'shield-check' : 'building-2');
+        const subText = isFac ? 'งานบริการอาคารและระบบ' : (isSafety ? 'Site → Product → Date' : 'โครงการลูกค้าองค์กร');
 
         const activeStyle = isFac
           ? 'is-active bg-gradient-to-r from-[#EB2D2D] via-[#DC2626] to-[#B91C1C] text-white shadow-lg shadow-red-500/30 ring-2 ring-red-400/50'
-          : 'is-active bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] text-white shadow-lg shadow-blue-500/30 ring-2 ring-blue-400/50';
+          : (isSafety
+              ? 'is-active bg-gradient-to-r from-[#0F766E] via-[#059669] to-[#047857] text-white shadow-lg shadow-emerald-500/30 ring-2 ring-emerald-400/50'
+              : 'is-active bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] text-white shadow-lg shadow-blue-500/30 ring-2 ring-blue-400/50');
 
         const inactiveStyle = isFac
           ? 'bg-slate-200/80 text-slate-600 hover:bg-red-50/90 hover:text-[#EB2D2D] border border-slate-300/80'
-          : 'bg-slate-200/80 text-slate-600 hover:bg-blue-50/90 hover:text-blue-700 border border-slate-300/80';
+          : (isSafety
+              ? 'bg-slate-200/80 text-slate-600 hover:bg-emerald-50/90 hover:text-emerald-700 border border-slate-300/80'
+              : 'bg-slate-200/80 text-slate-600 hover:bg-blue-50/90 hover:text-blue-700 border border-slate-300/80');
 
         const iconBoxStyle = active
           ? 'bg-white/20 text-white'
-          : (isFac ? 'bg-slate-300/70 text-[#EB2D2D]' : 'bg-slate-300/70 text-blue-600');
+          : (isFac ? 'bg-slate-300/70 text-[#EB2D2D]' : (isSafety ? 'bg-slate-300/70 text-emerald-600' : 'bg-slate-300/70 text-blue-600'));
 
         return `
           <button type="button" onclick="switchTypeTab('${t}')"
-            class="cspm-cat-tab py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer ${active ? activeStyle : inactiveStyle}">
-            <span class="w-8 h-8 rounded-lg ${iconBoxStyle} flex items-center justify-center shrink-0">
-              <i data-lucide="${icon}" class="cspm-tab-icon w-4 h-4"></i>
+            class="cspm-cat-tab py-2.5 px-2 sm:py-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2.5 transition-all duration-200 cursor-pointer ${active ? activeStyle : inactiveStyle}">
+            <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${iconBoxStyle} flex items-center justify-center shrink-0">
+              <i data-lucide="${icon}" class="cspm-tab-icon w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
             </span>
-            <div class="flex flex-col items-start text-left leading-tight">
-              <span class="flex items-center gap-1.5">
-                <span>${typeLabel(t)}</span>
-                ${active ? '<span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-300"></span></span>' : ''}
+            <div class="flex flex-col items-start text-left leading-tight min-w-0">
+              <span class="flex items-center gap-1.5 truncate">
+                <span class="truncate">${typeLabel(t)}</span>
+                ${active ? '<span class="relative flex h-2 w-2 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-300"></span></span>' : ''}
               </span>
               <span class="hidden sm:inline text-[10px] font-normal ${active ? 'text-white/85' : 'text-slate-500'}">${subText}</span>
             </div>
@@ -2730,15 +2755,20 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function setNewAlbumType(t) {
-      t = t === 'facility' ? 'facility' : 'customer';
+      t = (t === 'facility' || t === 'safety') ? t : 'customer';
       document.getElementById('album-type').value = t;
       document.getElementById('album-type-btn-customer').className = t === 'customer' ? TYPE_BTN_ON : TYPE_BTN_OFF;
       document.getElementById('album-type-btn-facility').className = t === 'facility' ? TYPE_BTN_ON : TYPE_BTN_OFF;
+      const safetyBtn = document.getElementById('album-type-btn-safety');
+      if (safetyBtn) safetyBtn.className = t === 'safety' ? TYPE_BTN_ON : TYPE_BTN_OFF;
       const label = document.getElementById('album-client-label');
       const input = document.getElementById('album-client');
       if (t === 'facility') {
-        label.textContent = '1. ชื่อ Facility Services *';
-        input.placeholder = 'พิมพ์หรือเลือกชื่อ Facility Services เช่น อาคารสำนักงานใหญ่';
+        label.textContent = '1. ชื่อ CSPM Facility Services *';
+        input.placeholder = 'พิมพ์หรือเลือกชื่อ CSPM Facility Services เช่น อาคารสำนักงานใหญ่';
+      } else if (t === 'safety') {
+        label.textContent = '1. Site (ชื่อสถานที่ / โครงการ) *';
+        input.placeholder = 'พิมพ์หรือเลือกชื่อ Site เช่น อาคาร A, โรงงานระยอง';
       } else {
         label.textContent = '1. ชื่อลูกค้า (Customer Name) *';
         input.placeholder = 'พิมพ์หรือเลือกชื่อลูกค้า เช่น บจก. สยามคลาวด์ เซอร์วิส';
@@ -2767,10 +2797,12 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function setRenameFolderType(t) {
-      t = t === 'facility' ? 'facility' : 'customer';
+      t = (t === 'facility' || t === 'safety') ? t : 'customer';
       document.getElementById('rename-folder-type').value = t;
       document.getElementById('rename-type-btn-customer').className = t === 'customer' ? TYPE_BTN_ON : TYPE_BTN_OFF;
       document.getElementById('rename-type-btn-facility').className = t === 'facility' ? TYPE_BTN_ON : TYPE_BTN_OFF;
+      const safetyBtn = document.getElementById('rename-type-btn-safety');
+      if (safetyBtn) safetyBtn.className = t === 'safety' ? TYPE_BTN_ON : TYPE_BTN_OFF;
     }
 
     // ==================== DELETED-ALBUM TRACKING ====================
@@ -3901,7 +3933,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           activePhotoId = null;
         }
 
-        currentAlbumType = (st.albumType === 'customer' || st.albumType === 'facility') ? st.albumType : 'facility';
+        currentAlbumType = (st.albumType === 'customer' || st.albumType === 'facility' || st.albumType === 'safety') ? st.albumType : 'facility';
         try { localStorage.setItem(TYPE_TAB_KEY, currentAlbumType); } catch (err) {}
         isServiceCenterFlow = !!st.isServiceCenterFlow;
         scPath = st.scPath
@@ -4036,6 +4068,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     function showFolderDashboard() {
       document.getElementById('album-detail-view').classList.add('hidden');
       document.getElementById('dashboard-view').classList.remove('hidden');
+      syncFolderSortSelectUI();
       updateStats();
       renderBreadcrumbAndHeaders();
       renderCurrentLevelFolders();
@@ -4079,7 +4112,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         a.photos.forEach(p => totalBytes += (p.sizeBytes || 0));
       });
       const typeCounts = getTypeCounts();
-      document.getElementById('stat-customers').textContent = `${typeCounts.facility} / ${typeCounts.customer}`;
+      document.getElementById('stat-customers').textContent = `${typeCounts.facility} / ${typeCounts.customer} / ${typeCounts.safety}`;
       const statAlbumsEl = document.getElementById('stat-albums');
       if (statAlbumsEl) statAlbumsEl.textContent = realAlbums.length;
       document.getElementById('stat-photos').textContent = totalPhotos;
@@ -4105,6 +4138,65 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     let scPath = { center: null, product: null, site: null };
     let customOrderMap = {};
     const CUSTOM_ORDER_KEY = 'cspm_workdrive_custom_order_v1';
+    const FOLDER_SORT_KEY = 'cspm_workdrive_folder_sort_v1';
+    const VALID_FOLDER_SORTS = ['custom', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
+    let folderSortMode = 'custom';
+    try {
+      const savedSort = localStorage.getItem(FOLDER_SORT_KEY);
+      if (VALID_FOLDER_SORTS.includes(savedSort)) folderSortMode = savedSort;
+    } catch (e) {}
+
+    function syncFolderSortSelectUI() {
+      const sel = document.getElementById('folder-sort-select');
+      if (sel && sel.value !== folderSortMode) {
+        sel.value = folderSortMode;
+      }
+    }
+
+    function setFolderSortMode(mode) {
+      folderSortMode = VALID_FOLDER_SORTS.includes(mode) ? mode : 'custom';
+      try { localStorage.setItem(FOLDER_SORT_KEY, folderSortMode); } catch (e) {}
+      syncFolderSortSelectUI();
+      renderCurrentLevelFolders();
+    }
+
+    function parseThaiDateToMs(thaiStr) {
+      const iso = typeof thaiDateToIso === 'function' ? thaiDateToIso(thaiStr) : '';
+      if (!iso) return 0;
+      const ms = Date.parse(iso);
+      return isNaN(ms) ? 0 : ms;
+    }
+
+    function getAlbumSortDateMs(alb) {
+      if (!alb) return 0;
+      return parseThaiDateToMs(alb.thaiDate) || Number(alb.createdAtMs) || 0;
+    }
+
+    function getFolderItemSortDateMs(item) {
+      if (!item) return 0;
+      if (Array.isArray(item.dateAlbums) && item.dateAlbums.length > 0) {
+        let best = 0;
+        for (const a of item.dateAlbums) {
+          const ms = getAlbumSortDateMs(a);
+          if (ms > best) best = ms;
+        }
+        return best;
+      }
+      if (Array.isArray(item.dates) && item.dates.length > 0) {
+        let best = 0;
+        for (const d of item.dates) {
+          const ms = parseThaiDateToMs(d);
+          if (ms > best) best = ms;
+        }
+        return best;
+      }
+      return getAlbumSortDateMs(item);
+    }
+
+    function getFolderItemSortName(item) {
+      if (!item) return '';
+      return String(item.name || item.thaiDate || item.client || '').trim();
+    }
 
     function loadCustomOrderMap() {
       try {
@@ -4121,6 +4213,27 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function applyCustomOrder(scopeKey, items, keyGetter) {
+      if (folderSortMode === 'name-asc' || folderSortMode === 'name-desc') {
+        const dir = folderSortMode === 'name-asc' ? 1 : -1;
+        return [...items].sort((a, b) => {
+          const na = getFolderItemSortName(a);
+          const nb = getFolderItemSortName(b);
+          return na.localeCompare(nb, 'th', { numeric: true, sensitivity: 'base' }) * dir;
+        });
+      }
+      if (folderSortMode === 'date-desc' || folderSortMode === 'date-asc') {
+        const dir = folderSortMode === 'date-desc' ? -1 : 1;
+        return [...items].sort((a, b) => {
+          const da = getFolderItemSortDateMs(a);
+          const db = getFolderItemSortDateMs(b);
+          if (da !== db) {
+            if (!da) return 1;
+            if (!db) return -1;
+            return (da - db) * dir;
+          }
+          return getFolderItemSortName(a).localeCompare(getFolderItemSortName(b), 'th', { numeric: true, sensitivity: 'base' });
+        });
+      }
       loadCustomOrderMap();
       const orderList = Array.isArray(customOrderMap[scopeKey]) ? customOrderMap[scopeKey] : [];
       if (!orderList.length) return items;
@@ -4144,6 +4257,11 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       loadCustomOrderMap();
       customOrderMap[scopeKey] = orderedKeys;
       saveCustomOrderMap();
+      if (folderSortMode !== 'custom') {
+        folderSortMode = 'custom';
+        try { localStorage.setItem(FOLDER_SORT_KEY, 'custom'); } catch (e) {}
+        syncFolderSortSelectUI();
+      }
     }
 
     function getServiceCentersList() {
@@ -4459,9 +4577,13 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       renderTypeTabs();
 
       if (!navPath.client) {
-        levelBadge.textContent = 'ขั้นตอนที่ 1 / 4';
-        levelHeading.textContent = currentAlbumType === 'facility' ? 'เลือกชื่อ Facility Services' : 'เลือกชื่อลูกค้า (Customer)';
-        addLabel.textContent = currentAlbumType === 'facility' ? 'เพิ่ม Division / อัลบั้มใหม่' : 'เพิ่มลูกค้า / อัลบั้มใหม่';
+        levelBadge.textContent = currentAlbumType === 'safety' ? 'ขั้นตอนที่ 1 / 3' : 'ขั้นตอนที่ 1 / 4';
+        levelHeading.textContent = currentAlbumType === 'facility'
+          ? 'เลือกชื่อ CSPM Facility Services'
+          : (currentAlbumType === 'safety' ? 'เลือก Site (Safety)' : 'เลือกชื่อลูกค้า (Customer)');
+        addLabel.textContent = currentAlbumType === 'facility'
+          ? 'เพิ่ม Division / อัลบั้มใหม่'
+          : (currentAlbumType === 'safety' ? 'เพิ่ม Site / อัลบั้มใหม่' : 'เพิ่มลูกค้า / อัลบั้มใหม่');
       } else if (!navPath.dept) {
         const isMajorCust = isMajorCustomerClient(navPath.client);
         const isScCtx = isServiceCenterClientName(navPath.client);
@@ -4513,7 +4635,9 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           addLabel.textContent = 'เพิ่ม Product ใหม่';
         } else if (navPath.dept === NO_DEPT_TOKEN) {
           levelBadge.textContent = 'ขั้นตอนที่ 2 / 3';
-          levelHeading.textContent = `เลือก Product — ${navPath.client}`;
+          levelHeading.textContent = currentAlbumType === 'safety'
+            ? `เลือก Product — Site ${navPath.client}`
+            : `เลือก Product — ${navPath.client}`;
           addLabel.textContent = 'เพิ่ม Product ใหม่';
         } else {
           levelHeading.textContent = `เลือก Product — สังกัด ${navPath.dept}`;
@@ -4587,6 +4711,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
 
     function isNoDeptAlbum(a) {
       if (!a || a.isSystemLogContainer) return false;
+      if (getAlbumType(a) === 'safety') return true;
       if (getAlbumType(a) !== 'customer') return false;
       return !!(a.skipDept || !String(a.dept || '').trim() || a.dept === NO_DEPT_TOKEN);
     }
@@ -4978,16 +5103,17 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           const centers = getServiceCentersList();
           const cMap = new Map();
           centers.forEach(cName => {
-            cMap.set(cName, { name: cName, products: new Set(), sites: new Set(), photoCount: 0, albumCount: 0 });
+            cMap.set(cName, { name: cName, products: new Set(), sites: new Set(), dateAlbums: [], photoCount: 0, albumCount: 0 });
           });
           scAll.forEach(a => {
             const cName = getScCenterOfAlbum(a);
             if (!cMap.has(cName)) {
-              cMap.set(cName, { name: cName, products: new Set(), sites: new Set(), photoCount: 0, albumCount: 0 });
+              cMap.set(cName, { name: cName, products: new Set(), sites: new Set(), dateAlbums: [], photoCount: 0, albumCount: 0 });
             }
             const e = cMap.get(cName);
             if (a.product) e.products.add(a.product);
             e.sites.add(getScSiteOfAlbum(a));
+            e.dateAlbums.push(a);
             e.photoCount += (a.photos || []).length;
             e.albumCount += 1;
           });
@@ -5035,10 +5161,11 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           centerAlbs.forEach(a => {
             const pName = a.product || 'ไม่ระบุ Product';
             if (!pMap.has(pName)) {
-              pMap.set(pName, { name: pName, sites: new Set(), photoCount: 0, albumCount: 0 });
+              pMap.set(pName, { name: pName, sites: new Set(), dateAlbums: [], photoCount: 0, albumCount: 0 });
             }
             const e = pMap.get(pName);
             e.sites.add(getScSiteOfAlbum(a));
+            e.dateAlbums.push(a);
             e.photoCount += (a.photos || []).length;
             e.albumCount += 1;
           });
@@ -5241,7 +5368,9 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         countText.textContent = query ? `${items.length} รายการ` : `${items.length} ${typeLabel(currentAlbumType)}`;
         if (items.length === 0) {
           if (!query && currentAlbumType === 'facility') {
-            renderEmptyState('ยังไม่มีโฟลเดอร์ Facility Services', 'กดปุ่ม "เพิ่ม Facility Services / อัลบั้มใหม่" เพื่อเริ่มต้นสร้างโฟลเดอร์ Facility Services');
+            renderEmptyState('ยังไม่มีโฟลเดอร์ CSPM Facility Services', 'กดปุ่ม "เพิ่ม CSPM Facility Services / อัลบั้มใหม่" เพื่อเริ่มต้นสร้างโฟลเดอร์ CSPM Facility Services');
+          } else if (!query && currentAlbumType === 'safety') {
+            renderEmptyState('ยังไม่มีโฟลเดอร์ Site ในหมวด Safety', 'กดปุ่ม "เพิ่ม Site / อัลบั้มใหม่" เพื่อเริ่มต้นสร้างโฟลเดอร์ Safety (Site → Product → Date)');
           } else {
             renderEmptyState('ไม่พบโฟลเดอร์ชื่อลูกค้า', 'กดปุ่ม "สร้างอัลบั้มงาน" เพื่อเริ่มต้นสร้างโฟลเดอร์ลูกค้าใหม่');
           }
@@ -5262,8 +5391,8 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
                       <span class="text-white font-bold text-base sm:text-lg leading-snug line-clamp-2 group-hover:text-[#FF6B70] transition">${escapeHtml(item.name)}</span>
                     </div>`
                 }
-                <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg ${item.isMajor ? 'bg-blue-700/95' : 'bg-[#1B212C]/90'} text-white text-[11px] font-semibold flex items-center gap-1 border border-white/10">
-                  <i data-lucide="${item.type === 'facility' ? 'factory' : 'building-2'}" class="w-3 h-3 ${item.isMajor ? 'text-amber-300' : 'text-[#EB2D2D]'}"></i> ${item.isMajor ? 'ลูกค้ารายใหญ่ (HQ)' : typeLabel(item.type)}
+                <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg ${item.isMajor ? 'bg-blue-700/95' : (item.type === 'safety' ? 'bg-emerald-700/95' : 'bg-[#1B212C]/90')} text-white text-[11px] font-semibold flex items-center gap-1 border border-white/10">
+                  <i data-lucide="${item.type === 'facility' ? 'factory' : (item.type === 'safety' ? 'shield-check' : 'building-2')}" class="w-3 h-3 ${item.isMajor ? 'text-amber-300' : (item.type === 'safety' ? 'text-emerald-200' : 'text-[#EB2D2D]')}"></i> ${item.isMajor ? 'ลูกค้ารายใหญ่ (HQ)' : (item.type === 'safety' ? 'Safety • Site' : typeLabel(item.type))}
                 </span>
                 <div class="absolute top-3 right-3 flex items-center gap-1">
                   <span class="px-2.5 py-1 rounded-full bg-white/95 text-slate-700 text-[11px] font-medium shadow-2xs">
@@ -5309,7 +5438,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
               class="p-4 hover:bg-red-50/40 flex items-center justify-between gap-4 transition cursor-pointer">
               <div class="flex items-center gap-3.5 min-w-0">
                 <div class="w-11 h-11 rounded-xl bg-[#EB2D2D]/10 text-[#EB2D2D] flex items-center justify-center shrink-0 overflow-hidden">
-                  ${item.cover ? `<img src="${item.cover}" style="object-position: ${escapeHtml(item.coverPos)};" class="w-full h-full object-cover" />` : `<i data-lucide="building-2" class="w-5 h-5"></i>`}
+                  ${item.cover ? `<img src="${item.cover}" style="object-position: ${escapeHtml(item.coverPos)};" class="w-full h-full object-cover" />` : `<i data-lucide="${item.type === 'safety' ? 'shield-check' : (item.type === 'facility' ? 'factory' : 'building-2')}" class="w-5 h-5"></i>`}
                 </div>
                 <div class="min-w-0">
                   <h4 class="font-bold text-sm text-slate-900 flex items-center gap-1.5 min-w-0">
@@ -6177,6 +6306,23 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       onAlbumSkipProductToggle();
 
       const majorCustWrap = document.getElementById('album-cust-major-wrap');
+      if (albumType === 'safety') {
+        if (branchWrap) branchWrap.classList.add('hidden');
+        if (majorCustWrap) majorCustWrap.classList.add('hidden');
+        if (scCb) scCb.checked = false;
+        if (clientLabel) clientLabel.textContent = '1. Site (ชื่อสถานที่ / โครงการ) *';
+        if (deptFieldWrap) deptFieldWrap.classList.add('hidden');
+        if (deptSel) deptSel.required = false;
+        if (divWrap) divWrap.classList.add('hidden');
+        if (teamWrap) teamWrap.classList.add('hidden');
+        if (scSiteWrap) scSiteWrap.classList.add('hidden');
+        if (custInp && custInp.closest('div')) {
+          custInp.closest('div').classList.add('hidden');
+          custInp.required = false;
+        }
+        if (prodLabel) prodLabel.textContent = '2. Product *';
+        return;
+      }
       if (albumType !== 'facility') {
         if (branchWrap) branchWrap.classList.add('hidden');
         if (majorCustWrap) majorCustWrap.classList.remove('hidden');
@@ -6213,7 +6359,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         if (fsBox) fsBox.classList.remove('hidden');
         if (acBox) acBox.classList.add('hidden');
         if (scBox) scBox.classList.add('hidden');
-        if (clientLabel) clientLabel.textContent = '1. Facility Services (Fire & Security Service) *';
+        if (clientLabel) clientLabel.textContent = '1. CSPM Facility Services (Fire & Security Service) *';
         if (custInp && custInp.closest('div')) {
           custInp.closest('div').classList.remove('hidden');
           custInp.required = true;
@@ -6225,7 +6371,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         if (fsBox) fsBox.classList.add('hidden');
         if (acBox) acBox.classList.remove('hidden');
         if (scBox) scBox.classList.add('hidden');
-        if (clientLabel) clientLabel.textContent = '1. Facility Services (Air Conditioning Services) *';
+        if (clientLabel) clientLabel.textContent = '1. CSPM Facility Services (Air Conditioning Services) *';
         if (custInp && custInp.closest('div')) {
           custInp.closest('div').classList.remove('hidden');
           custInp.required = true;
@@ -6258,7 +6404,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
             if (scAddBtn) scAddBtn.classList.remove('hidden');
           }
         }
-        if (clientLabel) clientLabel.textContent = '1. Facility Services (Service Center) *';
+        if (clientLabel) clientLabel.textContent = '1. CSPM Facility Services (Service Center) *';
         if (prodLabel) prodLabel.textContent = '3. Product *';
         if (custInp && custInp.closest('div')) {
           custInp.closest('div').classList.remove('hidden');
@@ -6271,7 +6417,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         if (fsBox) fsBox.classList.add('hidden');
         if (acBox) acBox.classList.add('hidden');
         if (scBox) scBox.classList.add('hidden');
-        if (clientLabel) clientLabel.textContent = `1. Facility Services (${branch}) *`;
+        if (clientLabel) clientLabel.textContent = `1. CSPM Facility Services (${branch}) *`;
         if (prodLabel) prodLabel.textContent = '2. Product *';
         if (custInp && custInp.closest('div')) {
           custInp.closest('div').classList.remove('hidden');
@@ -6396,14 +6542,15 @@ function openNewAlbumModal() {
       if (submitBtn) submitBtn.disabled = true;
 
       try {
-        const albumType = document.getElementById('album-type').value === 'facility' ? 'facility' : 'customer';
+        const rawAlbumType = document.getElementById('album-type').value;
+        const albumType = (rawAlbumType === 'facility' || rawAlbumType === 'safety') ? rawAlbumType : 'customer';
         const branchSel = document.getElementById('album-fac-branch');
-        const branch = albumType === 'facility' ? (branchSel ? branchSel.value : 'Fire & Security Service') : 'Customer';
+        const branch = albumType === 'facility' ? (branchSel ? branchSel.value : 'Fire & Security Service') : (albumType === 'safety' ? 'Safety' : 'Customer');
         const fsTeamVal = (document.getElementById('album-fs-team-input') ? document.getElementById('album-fs-team-input').value : '').trim();
         const scRegionVal = (document.getElementById('album-album-sc-center') ? document.getElementById('album-album-sc-center').value : '').trim();
         const custFieldVal = (document.getElementById('album-fac-customer') ? document.getElementById('album-fac-customer').value : '').trim();
         const rawClientInp = (document.getElementById('album-client') ? document.getElementById('album-client').value : '').trim();
-        const skipDept = albumType === 'customer' && !!(document.getElementById('album-skip-dept') && document.getElementById('album-skip-dept').checked);
+        const skipDept = albumType === 'safety' || (albumType === 'customer' && !!(document.getElementById('album-skip-dept') && document.getElementById('album-skip-dept').checked));
         const skipProduct = !!(document.getElementById('album-skip-product') && document.getElementById('album-skip-product').checked);
         const prodFieldVal = skipProduct ? '' : (document.getElementById('album-product') ? document.getElementById('album-product').value : '').trim();
         const rawThaiDate = (document.getElementById('album-thai-date') ? document.getElementById('album-thai-date').value : '').trim();
@@ -6448,6 +6595,10 @@ function openNewAlbumModal() {
             product = skipProduct ? '' : (prodFieldVal || branch);
             facCustomer = custFieldVal || 'ลูกค้าทั่วไป';
           }
+        } else if (albumType === 'safety') {
+          client = rawClientInp || 'Site ทั่วไป';
+          dept = '';
+          product = skipProduct ? '' : (prodFieldVal || 'ทั่วไป');
         } else {
           client = rawClientInp || 'ลูกค้าทั่วไป';
           dept = skipDept ? '' : ((document.getElementById('album-dept') ? document.getElementById('album-dept').value : '') || 'Customer');
@@ -6466,7 +6617,7 @@ function openNewAlbumModal() {
           }
         }
 
-        // Group (Customer / Facility Services): an existing folder name keeps its own group
+        // Group (Customer / CSPM Facility Services): an existing folder name keeps its own group
         let resolvedAlbumType = albumType;
         const existingClientType = typeOfClient(client);
         if (existingClientType && existingClientType !== resolvedAlbumType) {
@@ -8151,7 +8302,7 @@ function openNewAlbumModal() {
                     ? ((a.product || 'ไม่ระบุ Product') === targetValue)
                     : (isFac
                         ? ((getFacDivisionOfAlbum(a) === navPath.dept || a.dept === navPath.dept) && (getFacTeamOfAlbum(a) === targetValue || a.product === targetValue))
-                        : (a.dept === navPath.dept && a.product === targetValue)))))
+                        : ((navPath.dept === NO_DEPT_TOKEN ? isNoDeptAlbum(a) : a.dept === navPath.dept) && a.product === targetValue)))))
         );
       }
       if (scope === 'facCustomer') {
@@ -8253,7 +8404,8 @@ function openNewAlbumModal() {
     function submitAdminMoveAlbum(e) {
       e.preventDefault();
       if (!isAdminUser()) return;
-      const targetType = document.getElementById('admin-move-target-type').value === 'customer' ? 'customer' : 'facility';
+      const rawAdminMoveType = document.getElementById('admin-move-target-type').value;
+      const targetType = (rawAdminMoveType === 'customer' || rawAdminMoveType === 'safety') ? rawAdminMoveType : 'facility';
       const targetClient = (document.getElementById('admin-move-target-client').value || '').trim();
       const targetBranch = targetType === 'customer'
         ? ((document.getElementById('admin-move-target-branch') ? document.getElementById('admin-move-target-branch').value : '') || '').trim()
@@ -8322,7 +8474,8 @@ function openNewAlbumModal() {
         } else {
           alb.type = targetType;
           alb.client = targetClient;
-          alb.dept = nextDept;
+          alb.dept = targetType === 'safety' ? '' : nextDept;
+          alb.skipDept = targetType === 'safety' ? true : alb.skipDept;
           alb.product = nextProduct;
           if (targetType === 'customer' && targetBranch) {
             alb.isMajorCustomer = true;
@@ -8367,7 +8520,7 @@ function openNewAlbumModal() {
       activeAlbumId = null;
       navPath = {
         client: targetClient,
-        dept: isDirectProductCustomerFacClient(targetClient) ? '__DIRECT_FAC__' : (targetDept || null),
+        dept: targetType === 'safety' ? NO_DEPT_TOKEN : (isDirectProductCustomerFacClient(targetClient) ? '__DIRECT_FAC__' : (targetDept || null)),
         product: targetProduct || null,
         facCustomer: null
       };
@@ -8387,8 +8540,12 @@ function openNewAlbumModal() {
       const isScRn = isServiceCenterClientName(navPath.client);
 
       if (level === 'client') {
-        titleEl.textContent = currentAlbumType === 'facility' ? 'แก้ไขชื่อ Facility Services และรูปหน้าปก' : 'แก้ไขชื่อลูกค้า และรูปหน้าปก';
-        labelEl.textContent = currentAlbumType === 'facility' ? 'ชื่อ Facility Services ใหม่ *' : 'ชื่อลูกค้าใหม่ *';
+        titleEl.textContent = currentAlbumType === 'facility'
+          ? 'แก้ไขชื่อ CSPM Facility Services และรูปหน้าปก'
+          : (currentAlbumType === 'safety' ? 'แก้ไขชื่อ Site (Safety) และรูปหน้าปก' : 'แก้ไขชื่อลูกค้า และรูปหน้าปก');
+        labelEl.textContent = currentAlbumType === 'facility'
+          ? 'ชื่อ CSPM Facility Services ใหม่ *'
+          : (currentAlbumType === 'safety' ? 'ชื่อ Site ใหม่ *' : 'ชื่อลูกค้าใหม่ *');
       } else if (level === 'dept') {
         const lbl = isMajorRn ? 'หน่วยงาน / สาขา' : (isScRn ? 'ศูนย์บริการภาค' : (isAcRn ? 'Customer (Site)' : (isFireSecRn ? 'Teams' : 'สังกัด')));
         titleEl.textContent = `แก้ไขชื่อ${lbl} และรูปหน้าปก`;
@@ -8450,10 +8607,19 @@ function openNewAlbumModal() {
         let typeChanged = false;
         let newType = null;
         if (level === 'client') {
-          newType = document.getElementById('rename-folder-type').value === 'facility' ? 'facility' : 'customer';
+          const rawRnType = document.getElementById('rename-folder-type').value;
+          newType = (rawRnType === 'facility' || rawRnType === 'safety') ? rawRnType : 'customer';
           const prevType = typeOfClient(oldValue) || currentAlbumType;
           if (newType !== prevType) {
-            matched.forEach(a => { a.type = newType; });
+            matched.forEach(a => {
+              a.type = newType;
+              if (newType === 'safety') {
+                a.skipDept = true;
+                a.dept = '';
+                a.isMajorCustomer = false;
+                a.customerBranch = '';
+              }
+            });
             typeChanged = true;
           }
         }
@@ -8683,7 +8849,7 @@ function openNewAlbumModal() {
       album.coverUrl = finalCover;
       album.coverPosition = finalCover ? (pendingEditAlbumCoverPos || '50% 50%') : '50% 50%';
 
-      navPath = { client: album.client, dept: album.dept, product: album.product };
+      navPath = { client: album.client, dept: isNoDeptAlbum(album) ? NO_DEPT_TOKEN : album.dept, product: isNoProductAlbum(album) ? NO_PRODUCT_TOKEN : album.product, facCustomer: null };
       saveAlbums();
       closeEditAlbumModal();
 
@@ -9206,7 +9372,7 @@ function openNewAlbumModal() {
           const toDelete = getProductLevelAlbumsForDelete(targetId);
           const toDeleteIds = new Set(toDelete.map(a => a.id));
           const remainingAlbums = albums.filter(a => !toDeleteIds.has(a.id));
-          // Keep the parent Facility Services / Customer card alive if no other product remains under it
+          // Keep the parent CSPM Facility Services / Customer card alive if no other product remains under it
           const hasSiblingClient = remainingAlbums.some(a => !a.isSystemLogContainer && a.client === navPath.client);
           if (!hasSiblingClient && navPath.client) {
             remainingAlbums.unshift({
@@ -10492,16 +10658,19 @@ function openNewAlbumModal() {
           <p id="rename-folder-hint" class="text-[11px] text-slate-400 mt-1.5">การเปลี่ยนชื่อจะอัปเดตทุกอัลบั้มที่อยู่ภายใต้โฟลเดอร์นี้โดยอัตโนมัติ</p>
         </div>
 
-        <!-- Move this folder between Customer / Facility Services (customer-level folders only) -->
+        <!-- Move this folder between Customer / CSPM Facility Services (customer-level folders only) -->
         <div id="rename-type-wrap" class="hidden">
           <label class="block text-xs font-semibold text-slate-600 mb-1.5">ประเภท</label>
           <input type="hidden" id="rename-folder-type" value="customer" />
-          <div class="grid grid-cols-2 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200/80">
-            <button type="button" id="rename-type-btn-facility" onclick="setRenameFolderType('facility')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 transition cursor-pointer">
-              <i data-lucide="factory" class="w-3.5 h-3.5"></i> Facility
+          <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200/80">
+            <button type="button" id="rename-type-btn-facility" onclick="setRenameFolderType('facility')" class="py-2 px-2 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="factory" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">CSPM Facility Services</span>
             </button>
-            <button type="button" id="rename-type-btn-customer" onclick="setRenameFolderType('customer')" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
-              <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Customer
+            <button type="button" id="rename-type-btn-customer" onclick="setRenameFolderType('customer')" class="py-2 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="building-2" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">Customer</span>
+            </button>
+            <button type="button" id="rename-type-btn-safety" onclick="setRenameFolderType('safety')" class="py-2 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i> <span class="truncate">Safety</span>
             </button>
           </div>
         </div>
@@ -10865,8 +11034,9 @@ function openNewAlbumModal() {
             <label class="block text-xs font-semibold text-slate-600 mb-1">1. โครงสร้างหลักปลายทาง *</label>
             <select id="admin-move-target-type" onchange="refreshAdminMoveTargetSuggestions()"
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-sm font-semibold focus:border-blue-500 outline-none">
-              <option value="facility">Facility Services</option>
+              <option value="facility">CSPM Facility Services</option>
               <option value="customer">Customer</option>
+              <option value="safety">Safety</option>
             </select>
           </div>
 
