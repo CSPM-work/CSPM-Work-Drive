@@ -8,7 +8,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --cspm-red: #EB2D2D;
@@ -29,7 +29,21 @@
       background-color: var(--cspm-red-dark);
     }
 
-    /* Official Form A4 Sheet (FM-FS-17) */
+    /* Force local Windows BrowalliaUPC for both Regular & Bold */
+    @font-face {
+      font-family: 'BrowalliaUPC';
+      src: local('BrowalliaUPC'), local('BrowalliaUPC Regular'), local('Browallia New'), local('Browallia New Regular');
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'BrowalliaUPC';
+      src: local('BrowalliaUPC Bold'), local('Browallia New Bold'), local('BrowalliaUPC'), local('Browallia New');
+      font-weight: 700;
+      font-style: normal;
+    }
+
+    /* Official Form A4 Sheet (FM-FS-17 / FM-FS-18) */
     .a4-sheet {
       max-width: 210mm;
       min-height: 297mm;
@@ -38,8 +52,11 @@
       padding: 8mm 8mm 10mm 8mm;
       box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
       border: 1px solid #CBD5E1;
-      font-family: 'BrowalliaUPC', 'Browallia New', 'Sarabun', sans-serif;
+      font-family: 'BrowalliaUPC', 'Browallia New', sans-serif !important;
       color: #000000;
+    }
+    .a4-sheet * {
+      font-family: 'BrowalliaUPC', 'Browallia New', sans-serif;
     }
 
     /* Print page wrapper (normal block on screen, repeating 5mm top/bottom spacer table on print) */
@@ -262,8 +279,12 @@
         background: #ffffff !important;
         margin: 0 !important;
         padding: 0 !important;
+        font-family: 'BrowalliaUPC', 'Browallia New', sans-serif !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
+      }
+      .a4-sheet, .a4-sheet * {
+        font-family: 'BrowalliaUPC', 'Browallia New', sans-serif !important;
       }
       main {
         padding: 0 !important;
