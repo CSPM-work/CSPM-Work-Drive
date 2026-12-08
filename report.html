@@ -1949,7 +1949,8 @@
             fitToPage: true,
             fitToWidth: 1,
             fitToHeight: 0,
-            margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+            horizontalCentered: true,
+            margins: { left: 0.25, right: 0.25, top: 0.25, bottom: 0.25, header: 0.1, footer: 0.1 }
           }
         });
 
@@ -2072,7 +2073,7 @@
 
           // ===== FM-FS-18 TABLE 1: CHECKBOX STATUS (Row 12) =====
           ws.mergeCells('A12:F12');
-          ws.getRow(12).height = 88;
+          ws.getRow(12).height = 76;
           const validBox = fm18InstallStatus === 'valid' ? '☑' : '☐';
           const invalidBox = fm18InstallStatus === 'invalid' ? '☑' : '☐';
           ws.getCell('A12').value = {
@@ -2173,6 +2174,31 @@
           curRow = 16;
         }
 
+        // Calculate used vertical height (pt) on Page 1 so manual Page Breaks match A4 PDF cleanly
+        const MAX_PAGE_PT = 795; // A4 Portrait (842pt) minus 0.25in top/bottom margins
+        const PHOTO_IMG_H = 162; // Matches 960x645 (~1.49:1) aspect ratio for 3 columns of width 14
+        const PHOTO_CAP_H = 20;
+        const PAIR_H = PHOTO_IMG_H + PHOTO_CAP_H;
+        const PHOTO_HDR_H = 24;
+        const SIG_H = 76;
+        const photoHeaderText = isFm18 ? 'รูปภาพประกอบการปฏิบัติงาน (ถ้ามี) :' : 'รูปภาพประกอบการปฏิบัติงาน';
+
+        let pageUsedPt = 0;
+        for (let r = 1; r < curRow; r++) {
+          pageUsedPt += (ws.getRow(r).height || 20);
+        }
+
+        const insertContinuationPhotoHeader = () => {
+          ws.mergeCells(curRow, 1, curRow, 6);
+          ws.getRow(curRow).height = PHOTO_HDR_H;
+          ws.getCell(curRow, 1).value = photoHeaderText;
+          ws.getCell(curRow, 1).font = boldFont;
+          ws.getCell(curRow, 1).alignment = { vertical: 'middle' };
+          applyRangeBorder(curRow, 1, curRow, 6);
+          curRow++;
+          pageUsedPt += PHOTO_HDR_H;
+        };
+
         if (reportPhotos.length === 0) {
           const emptyRows = isFm18 ? 1 : 3;
           for (let k = 0; k < emptyRows; k++) {
@@ -2180,10 +2206,18 @@
             ws.mergeCells(curRow, 4, curRow, 6);
             ws.getRow(curRow).height = 140;
             applyRangeBorder(curRow, 1, curRow, 6);
+            pageUsedPt += 140;
             curRow++;
           }
         } else {
           for (let i = 0; i < reportPhotos.length; i += 2) {
+            // If adding this photo pair would overflow the current A4 page, insert a clean manual Page Break
+            if (i > 0 && (pageUsedPt + PAIR_H > MAX_PAGE_PT)) {
+              ws.getRow(curRow - 1).addPageBreak();
+              pageUsedPt = 0;
+              insertContinuationPhotoHeader();
+            }
+
             const pair = [reportPhotos[i], reportPhotos[i + 1] || null];
             const imgRow = curRow;
             const capRow = curRow + 1;
@@ -2193,8 +2227,8 @@
             ws.mergeCells(capRow, 1, capRow, 3);
             ws.mergeCells(capRow, 4, capRow, 6);
 
-            ws.getRow(imgRow).height = 196;
-            ws.getRow(capRow).height = 24;
+            ws.getRow(imgRow).height = PHOTO_IMG_H;
+            ws.getRow(capRow).height = PHOTO_CAP_H;
             applyRangeBorder(imgRow, 1, capRow, 6);
 
             for (let side = 0; side < 2; side++) {
@@ -2222,15 +2256,20 @@
                 ws.getCell(imgRow, colStart).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
               }
             }
+            pageUsedPt += PAIR_H;
             curRow += 2;
           }
         }
 
         // ===== FM-FS-18 SIGNATURE ROW =====
         if (isFm18) {
+          if (pageUsedPt + SIG_H > MAX_PAGE_PT) {
+            ws.getRow(curRow - 1).addPageBreak();
+            pageUsedPt = 0;
+          }
           ws.mergeCells(curRow, 1, curRow, 3);
           ws.mergeCells(curRow, 4, curRow, 6);
-          ws.getRow(curRow).height = 76;
+          ws.getRow(curRow).height = SIG_H;
           const repName = val('c-reporter-name') || '......................................................';
           const repDate = val('c-reporter-date') || '............/............/............';
           const insName = val('c-inspector-name') || '.....................................................';
@@ -2245,7 +2284,12 @@
           ws.getCell(curRow, 4).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
 
           applyRangeBorder(curRow, 1, curRow, 6);
+          curRow++;
         }
+
+        // Lock Print Area strictly to Columns A:F (eliminates extra blank Column G in Page Break Preview)
+        const lastPrintedRow = Math.max(1, curRow - 1);
+        ws.pageSetup.printArea = `A1:F${lastPrintedRow}`;
 
         const buffer = await wb.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
