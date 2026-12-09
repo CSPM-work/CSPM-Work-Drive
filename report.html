@@ -1269,6 +1269,9 @@
         }
         document.title = 'FM-FS-18 เอกสารรับรองการติดตั้งสินค้า - CSPM WorkDrive';
       } else if (activeFormMode === 'sp07') {
+        if (sp07PhotosS2.length === 0 && sp07PhotosS3.length === 0 && reportPhotos.length > 0) {
+          sp07PhotosS2 = reportPhotos.map(p => ({ ...p }));
+        }
         if (s07) s07.classList.remove('hidden');
         if (b07) b07.className = 'px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition';
         if (titleEl) titleEl.textContent = 'F-SP-07-02 แบบฟอร์มการตรวจสอบความปลอดภัย';
@@ -1652,6 +1655,9 @@
       setVal('c-jobno', info.note || '');
       setVal('c-date', info.thaiDate || '');
       setVal('c-reporter-date', info.thaiDate || '');
+      // F-SP-07-02
+      setVal('s-area', loc || info.customer);
+      setVal('s-date', info.thaiDate || '');
       autoFitAllFields();
       saveDraft();
     }
@@ -2881,7 +2887,7 @@
       if (miniStatus) miniStatus.textContent = 'กำลังดึงข้อมูลอัลบั้มจาก WorkDrive...';
 
       const formParam = params.get('form');
-      if (formParam === 'fm18' || formParam === 'fm17') {
+      if (formParam === 'fm18' || formParam === 'fm17' || formParam === 'sp07') {
         switchFormMode(formParam, true);
       }
 
@@ -2908,7 +2914,7 @@
         const phMap = new Map((targetAlb.photos || []).map(p => [p.id, p]));
         const matched = requestedIds.map(id => phMap.get(id)).filter(p => p && p.dataUrl);
         if (matched.length > 0) {
-          reportPhotos = matched.map(ph => ({
+          const mapped = matched.map(ph => ({
             uid: 'rp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             origDataUrl: ph.dataUrl,
             dataUrl: ph.dataUrl,
@@ -2916,7 +2922,10 @@
             thaiDate: targetAlb.thaiDate || '',
             takenBy: ph.takenBy || ''
           }));
+          reportPhotos = mapped;
+          sp07PhotosS2 = mapped.map(p => ({ ...p }));
           renderReportPhotos();
+          renderSp07Photos();
           saveDraft();
         }
       } else {
