@@ -797,6 +797,21 @@
                     </button>
                   </div>
                 </div>
+
+                <!-- 4) Admin Only: Category Access Permissions -->
+                <button id="admin-category-access-setting" type="button" onclick="openCategoryAccessModal()"
+                  class="hidden w-full p-3 rounded-xl bg-indigo-50/85 hover:bg-indigo-100/85 border border-indigo-200/90 flex items-center justify-between gap-2.5 text-left transition cursor-pointer group">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                      <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                      <p class="font-bold text-indigo-950 group-hover:text-indigo-800">4) สิทธิ์เข้าถึงหมวดหมู่</p>
+                      <p class="text-[11px] text-indigo-700/85">เลือกคนที่กดเข้า Facility / Customer / Safety ได้</p>
+                    </div>
+                  </div>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-indigo-700 shrink-0"></i>
+                </button>
               </div>
             </div>
           </div>
@@ -2184,8 +2199,13 @@ function setupRealtimeWorkdrive() {
         accounts: remote.accounts || getRegisteredAccounts()
       });
       const remoteSet = albums.find(a => a && a.id === '__cspm_app_settings__');
-      if (remoteSet && remoteSet.settings && typeof remoteSet.settings.showInstallBanner === 'boolean') {
-        try { localStorage.setItem(INSTALL_BANNER_ENABLED_KEY, remoteSet.settings.showInstallBanner ? '1' : '0'); } catch (e) {}
+      if (remoteSet && remoteSet.settings) {
+        if (typeof remoteSet.settings.showInstallBanner === 'boolean') {
+          try { localStorage.setItem(INSTALL_BANNER_ENABLED_KEY, remoteSet.settings.showInstallBanner ? '1' : '0'); } catch (e) {}
+        }
+        if (remoteSet.settings.categoryAccess && typeof remoteSet.settings.categoryAccess === 'object') {
+          try { localStorage.setItem(CATEGORY_ACCESS_KEY, JSON.stringify(remoteSet.settings.categoryAccess)); } catch (e) {}
+        }
       }
       applyInstallBannerVisibility();
       idbSet('base', syncBase).catch(() => {});
@@ -2299,8 +2319,13 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       albums = mergedAlbums.filter(a => !deletedAlbumIds.has(a.id));
       snapshotAlbumIds();
       const mergedSetContainer = albums.find(a => a && a.id === '__cspm_app_settings__');
-      if (mergedSetContainer && mergedSetContainer.settings && typeof mergedSetContainer.settings.showInstallBanner === 'boolean') {
-        try { localStorage.setItem(INSTALL_BANNER_ENABLED_KEY, mergedSetContainer.settings.showInstallBanner ? '1' : '0'); } catch (e) {}
+      if (mergedSetContainer && mergedSetContainer.settings) {
+        if (typeof mergedSetContainer.settings.showInstallBanner === 'boolean') {
+          try { localStorage.setItem(INSTALL_BANNER_ENABLED_KEY, mergedSetContainer.settings.showInstallBanner ? '1' : '0'); } catch (e) {}
+        }
+        if (mergedSetContainer.settings.categoryAccess && typeof mergedSetContainer.settings.categoryAccess === 'object') {
+          try { localStorage.setItem(CATEGORY_ACCESS_KEY, JSON.stringify(mergedSetContainer.settings.categoryAccess)); } catch (e) {}
+        }
       }
       applyInstallBannerVisibility();
       try { localStorage.setItem(DEPTS_KEY, JSON.stringify(mergedDepts)); } catch (e) {}
@@ -2713,6 +2738,10 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function switchTypeTab(t) {
+      if (!canUserAccessCategory(t)) {
+        alert(`คุณยังไม่มีสิทธิ์เข้าถึงหมวด "${typeLabel(t)}" กรุณาติดต่อแอดมิน (sarunchana.h) เพื่อขอสิทธิ์ครับ`);
+        return;
+      }
       setCurrentAlbumType(t);
       navPath = { client: null, dept: null, product: null, facCustomer: null };
       activeAlbumId = null;
@@ -2755,18 +2784,22 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           ? 'bg-white/20 text-white'
           : (isFac ? 'bg-slate-300/70 text-[#EB2D2D]' : (isSafety ? 'bg-slate-300/70 text-emerald-600' : 'bg-slate-300/70 text-blue-600'));
 
+        const allowed = canUserAccessCategory(t);
+        const lockedStyle = 'bg-slate-100/90 text-slate-400 border border-slate-200/90 opacity-75 hover:opacity-90';
+        const lockedIconStyle = 'bg-slate-200/80 text-slate-400';
         return `
           <button type="button" onclick="switchTypeTab('${t}')"
-            class="cspm-cat-tab py-2.5 px-2 sm:py-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2.5 transition-all duration-200 cursor-pointer ${active ? activeStyle : inactiveStyle}">
-            <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${iconBoxStyle} flex items-center justify-center shrink-0">
-              <i data-lucide="${icon}" class="cspm-tab-icon w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+            title="${allowed ? escapeHtml(typeLabel(t)) : 'จำกัดสิทธิ์เฉพาะผู้ที่ได้รับอนุญาตจากแอดมิน'}"
+            class="cspm-cat-tab py-2.5 px-2 sm:py-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2.5 transition-all duration-200 cursor-pointer ${!allowed ? lockedStyle : (active ? activeStyle : inactiveStyle)}">
+            <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${!allowed ? lockedIconStyle : iconBoxStyle} flex items-center justify-center shrink-0">
+              <i data-lucide="${allowed ? icon : 'lock'}" class="${allowed ? 'cspm-tab-icon ' : ''}w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
             </span>
             <div class="flex flex-col items-start text-left leading-tight min-w-0">
               <span class="flex items-center gap-1.5 truncate">
                 <span class="truncate">${typeLabel(t)}</span>
-                ${active ? '<span class="relative flex h-2 w-2 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-300"></span></span>' : ''}
+                ${!allowed ? '<span class="px-1.5 py-0.2 rounded bg-slate-200/90 text-slate-500 text-[9px] font-semibold shrink-0">ล็อก</span>' : (active ? '<span class="relative flex h-2 w-2 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-300"></span></span>' : '')}
               </span>
-              <span class="hidden sm:inline text-[10px] font-normal ${active ? 'text-white/85' : 'text-slate-500'}">${subText}</span>
+              <span class="hidden sm:inline text-[10px] font-normal ${!allowed ? 'text-slate-400' : (active ? 'text-white/85' : 'text-slate-500')}">${allowed ? subText : 'จำกัดสิทธิ์การเข้าถึง'}</span>
             </div>
           </button>`;
       }).join('');
@@ -3891,6 +3924,10 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       }
 
       applyInstallBannerVisibility();
+      if (!canUserAccessCategory(currentAlbumType)) {
+        const firstAllowed = getFirstAccessibleCategory();
+        if (firstAllowed) setCurrentAlbumType(firstAllowed);
+      }
       lastPushedNavKey = '';
       goHome();
       syncNavHistoryState(true);
@@ -4066,6 +4103,10 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
 
     function enterCustomer(clientName) {
       const clientType = typeOfClient(clientName);
+      if (clientType && !canUserAccessCategory(clientType)) {
+        alert(`คุณยังไม่มีสิทธิ์เข้าถึงหมวด "${typeLabel(clientType)}" กรุณาติดต่อแอดมิน (sarunchana.h) ครับ`);
+        return;
+      }
       if (clientType) setCurrentAlbumType(clientType);
       const skipDiv = isDirectProductCustomerFacClient(clientName);
       if (skipDiv) {
@@ -5442,8 +5483,28 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       }
 
       if (!navPath.client) {
+        if (!query && !canUserAccessCategory(currentAlbumType)) {
+          const fallbackCat = getFirstAccessibleCategory();
+          if (fallbackCat && fallbackCat !== currentAlbumType) {
+            setCurrentAlbumType(fallbackCat);
+            renderBreadcrumbAndHeaders();
+          } else {
+            countText.textContent = '0 รายการ';
+            container.className = '';
+            container.innerHTML = `
+              <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+                <div class="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400">
+                  <i data-lucide="lock" class="w-7 h-7"></i>
+                </div>
+                <h3 class="font-semibold text-slate-800">หมวด "${escapeHtml(typeLabel(currentAlbumType))}" ถูกจำกัดสิทธิ์การเข้าถึง</h3>
+                <p class="text-xs text-slate-400 mt-1">กรุณาติดต่อแอดมิน (sarunchana.h) เพื่อขอสิทธิ์เข้าใช้งานหมวดนี้</p>
+              </div>`;
+            lucide.createIcons();
+            return;
+          }
+        }
         const customerMap = new Map();
-        albums.filter(a => !a.isSystemLogContainer && (query || getAlbumType(a) === currentAlbumType)).forEach(a => {
+        albums.filter(a => !a.isSystemLogContainer && canUserAccessCategory(getAlbumType(a)) && (query || getAlbumType(a) === currentAlbumType)).forEach(a => {
           const cName = a.client || 'ไม่ระบุชื่อลูกค้า';
           if (!customerMap.has(cName)) {
             const folderCov = getFolderCoverEntry('client', cName);
@@ -6860,6 +6921,11 @@ function openNewAlbumModal() {
       activeAlbumId = id;
       const album = albums.find(a => a.id === id);
       if (!album) return;
+      if (!canUserAccessCategory(getAlbumType(album))) {
+        alert(`คุณยังไม่มีสิทธิ์เข้าถึงหมวด "${typeLabel(getAlbumType(album))}" กรุณาติดต่อแอดมิน (sarunchana.h) ครับ`);
+        activeAlbumId = null;
+        return;
+      }
 
       const isNoDeptAlb = isNoDeptAlbum(album);
       const isNoProdAlb = isNoProductAlbum(album);
@@ -9312,6 +9378,11 @@ function openNewAlbumModal() {
         if (isAdminUser()) secBox.classList.remove('hidden');
         else secBox.classList.add('hidden');
       }
+      const catAccessBox = document.getElementById('admin-category-access-setting');
+      if (catAccessBox) {
+        if (isAdminUser()) catAccessBox.classList.remove('hidden');
+        else catAccessBox.classList.add('hidden');
+      }
       if (statusBadge) {
         statusBadge.textContent = enabled ? 'เปิดโชว์ทั้งทีม' : 'ปิดซ่อนทั้งทีม';
         statusBadge.className = enabled
@@ -9344,6 +9415,237 @@ function openNewAlbumModal() {
       if (isCloudConnected && supabaseClient && navigator.onLine) {
         await pushTeamStateToCloud();
       }
+    }
+
+    // ==================== CATEGORY ACCESS CONTROL (ADMIN ONLY) ====================
+    const CATEGORY_ACCESS_KEY = 'cspm_workdrive_cat_access_v1';
+    const ALL_CATEGORY_KEYS = ['facility', 'customer', 'safety'];
+    let draftCategoryAccess = null;
+    let activeCatAccessTab = 'facility';
+
+    function normalizeCategoryAccessMap(raw) {
+      const base = {
+        facility: { mode: 'all', users: [] },
+        customer: { mode: 'all', users: [] },
+        safety:   { mode: 'all', users: [] }
+      };
+      if (!raw || typeof raw !== 'object') return base;
+      ALL_CATEGORY_KEYS.forEach(k => {
+        const entry = raw[k];
+        if (entry && typeof entry === 'object') {
+          base[k] = {
+            mode: entry.mode === 'selected' ? 'selected' : 'all',
+            users: Array.isArray(entry.users)
+              ? Array.from(new Set(entry.users.map(u => String(u || '').trim().toLowerCase()).filter(Boolean)))
+              : []
+          };
+        }
+      });
+      return base;
+    }
+
+    function getCategoryAccessMap() {
+      const c = getTeamAppSettingsContainer();
+      if (c && c.settings && c.settings.categoryAccess && typeof c.settings.categoryAccess === 'object') {
+        return normalizeCategoryAccessMap(c.settings.categoryAccess);
+      }
+      try {
+        const raw = localStorage.getItem(CATEGORY_ACCESS_KEY);
+        if (raw) return normalizeCategoryAccessMap(JSON.parse(raw));
+      } catch (e) {}
+      return normalizeCategoryAccessMap(null);
+    }
+
+    function canUserAccessCategory(catType) {
+      if (!ALL_CATEGORY_KEYS.includes(catType)) return true;
+      if (isAdminUser()) return true;
+      const map = getCategoryAccessMap();
+      const rule = map[catType];
+      if (!rule || rule.mode !== 'selected') return true;
+      const myName = (currentUser && currentUser.name ? currentUser.name : '').trim().toLowerCase();
+      if (!myName) return false;
+      return rule.users.includes(myName);
+    }
+
+    function getFirstAccessibleCategory() {
+      for (const k of ALL_CATEGORY_KEYS) {
+        if (canUserAccessCategory(k)) return k;
+      }
+      return null;
+    }
+
+    function openCategoryAccessModal() {
+      if (!isAdminUser()) {
+        alert('เฉพาะแอดมิน (sarunchana.h) เท่านั้นที่ตั้งค่าสิทธิ์เข้าถึงหมวดหมู่ได้ครับ');
+        return;
+      }
+      closeUserSettingsPopover();
+      draftCategoryAccess = getCategoryAccessMap();
+      activeCatAccessTab = 'facility';
+      renderCategoryAccessModal();
+      document.getElementById('category-access-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeCategoryAccessModal() {
+      document.getElementById('category-access-modal').classList.add('hidden');
+      draftCategoryAccess = null;
+    }
+
+    function switchCatAccessModalTab(cat) {
+      if (!ALL_CATEGORY_KEYS.includes(cat)) return;
+      activeCatAccessTab = cat;
+      renderCategoryAccessModal();
+    }
+
+    function setCatAccessMode(cat, mode) {
+      if (!draftCategoryAccess || !draftCategoryAccess[cat]) return;
+      draftCategoryAccess[cat].mode = mode === 'selected' ? 'selected' : 'all';
+      renderCategoryAccessModal();
+    }
+
+    function toggleCatAccessUser(cat, username, checked) {
+      if (!draftCategoryAccess || !draftCategoryAccess[cat]) return;
+      const u = String(username || '').trim().toLowerCase();
+      if (!u) return;
+      const set = new Set(draftCategoryAccess[cat].users || []);
+      if (checked) set.add(u);
+      else set.delete(u);
+      draftCategoryAccess[cat].users = Array.from(set);
+      renderCategoryAccessModal();
+    }
+
+    function addManualCatAccessUser(cat) {
+      const inp = document.getElementById('cat-access-manual-user');
+      if (!inp || !draftCategoryAccess || !draftCategoryAccess[cat]) return;
+      const u = extractUsernameFromEmail(inp.value);
+      if (!u) return;
+      if (!draftCategoryAccess[cat].users.includes(u)) {
+        draftCategoryAccess[cat].users.push(u);
+      }
+      inp.value = '';
+      renderCategoryAccessModal();
+    }
+
+    function renderCategoryAccessModal() {
+      if (!draftCategoryAccess) return;
+      const tabsEl = document.getElementById('cat-access-tabs');
+      const bodyEl = document.getElementById('cat-access-body');
+      if (!tabsEl || !bodyEl) return;
+
+      tabsEl.innerHTML = ALL_CATEGORY_KEYS.map(k => {
+        const isAct = k === activeCatAccessTab;
+        const rule = draftCategoryAccess[k];
+        const isLocked = rule.mode === 'selected';
+        return `
+          <button type="button" onclick="switchCatAccessModalTab('${k}')"
+            class="py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${isAct ? 'bg-[#1B212C] text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'}">
+            <i data-lucide="${isLocked ? 'lock' : 'globe'}" class="w-3.5 h-3.5 ${isLocked ? 'text-amber-400' : 'text-emerald-500'}"></i>
+            <span class="truncate">${escapeHtml(typeLabel(k))}</span>
+          </button>`;
+      }).join('');
+
+      const curRule = draftCategoryAccess[activeCatAccessTab];
+      const isSelectedMode = curRule.mode === 'selected';
+
+      const accs = getRegisteredAccounts();
+      const userMap = new Map();
+      accs.forEach(a => {
+        const u = String(a && a.username || '').trim().toLowerCase();
+        if (u && u !== 'sarunchana.h') {
+          userMap.set(u, { username: u, dept: a.dept || '-' });
+        }
+      });
+      (curRule.users || []).forEach(u => {
+        if (u && u !== 'sarunchana.h' && !userMap.has(u)) {
+          userMap.set(u, { username: u, dept: 'เพิ่มเอง' });
+        }
+      });
+      const allUsers = Array.from(userMap.values()).sort((a, b) => a.username.localeCompare(b.username));
+
+      bodyEl.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-800 text-xs">สิทธิ์เข้าถึงหมวด: ${escapeHtml(typeLabel(activeCatAccessTab))}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isSelectedMode ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+              ${isSelectedMode ? `จำกัดเฉพาะ ${curRule.users.length} คน (+ Admin)` : 'เปิดให้ทุกคนเข้าได้'}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-white rounded-xl border border-slate-200">
+            <button type="button" onclick="setCatAccessMode('${activeCatAccessTab}', 'all')"
+              class="py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${!isSelectedMode ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+              <i data-lucide="globe" class="w-3.5 h-3.5"></i> ทุกคนเข้าได้
+            </button>
+            <button type="button" onclick="setCatAccessMode('${activeCatAccessTab}', 'selected')"
+              class="py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${isSelectedMode ? 'bg-[#EB2D2D] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+              <i data-lucide="lock" class="w-3.5 h-3.5"></i> เฉพาะคนที่เลือก
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            ทุกคนจะยังมองเห็นปุ่มหมวด <strong>${escapeHtml(typeLabel(activeCatAccessTab))}</strong> อยู่บนหน้าหลัก แต่หากเลือก "เฉพาะคนที่เลือก" คนที่ไม่ได้ติ๊กชื่อจะกดเข้าไปดูไม่ได้ (แอดมิน sarunchana.h เข้าได้เสมอ)
+          </p>
+        </div>
+
+        ${isSelectedMode ? `
+          <div class="space-y-2.5">
+            <div class="flex gap-2">
+              <input id="cat-access-manual-user" type="text" placeholder="พิมพ์ชื่อผู้ใช้ (Username) เพื่อเพิ่มสิทธิ์..."
+                onkeydown="if(event.key==='Enter'){event.preventDefault();addManualCatAccessUser('${activeCatAccessTab}');}"
+                class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-xs focus:border-[#EB2D2D] outline-none" />
+              <button type="button" onclick="addManualCatAccessUser('${activeCatAccessTab}')"
+                class="px-3.5 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0">
+                + เพิ่มชื่อ
+              </button>
+            </div>
+
+            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              <div class="p-2.5 bg-amber-50/60 flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-800">sarunchana.h <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-900 ml-1">ADMIN</span></span>
+                <span class="text-[11px] text-emerald-700 font-semibold">เข้าได้เสมอ</span>
+              </div>
+              ${allUsers.length === 0
+                ? '<p class="p-4 text-center text-xs text-slate-400">ยังไม่มีรายชื่อผู้ใช้งานอื่นที่ลงทะเบียน สามารถพิมพ์เพิ่มชื่อด้านบนได้เลย</p>'
+                : allUsers.map(u => {
+                    const checked = curRule.users.includes(u.username);
+                    const safeU = escapeHtml(u.username).replace(/'/g, "\'");
+                    return `
+                      <label class="p-2.5 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer select-none">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCatAccessUser('${activeCatAccessTab}', '${safeU}', this.checked)"
+                            class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
+                          <div class="min-w-0">
+                            <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(u.username)}</p>
+                            <p class="text-[10px] text-slate-400 truncate">สังกัด: ${escapeHtml(u.dept)}</p>
+                          </div>
+                        </div>
+                        <span class="text-[10px] font-semibold ${checked ? 'text-emerald-600' : 'text-slate-400'}">${checked ? 'อนุญาต' : 'ล็อก'}</span>
+                      </label>`;
+                  }).join('')
+              }
+            </div>
+          </div>
+        ` : ''}
+      `;
+      lucide.createIcons();
+    }
+
+    async function saveCategoryAccessSettings() {
+      if (!isAdminUser() || !draftCategoryAccess) return;
+      const cleanMap = normalizeCategoryAccessMap(draftCategoryAccess);
+      try {
+        localStorage.setItem(CATEGORY_ACCESS_KEY, JSON.stringify(cleanMap));
+      } catch (e) {}
+      const c = getOrCreateTeamAppSettingsContainer();
+      c.settings.categoryAccess = cleanMap;
+      c.settings.updatedBy = currentUser ? currentUser.name : 'sarunchana.h';
+      c.settings.updatedAtMs = Date.now();
+      saveAlbums();
+      closeCategoryAccessModal();
+      renderCurrentView();
+      if (isCloudConnected && supabaseClient && navigator.onLine) {
+        await pushTeamStateToCloud();
+      }
+      alert('บันทึกสิทธิ์เข้าถึงหมวดหมู่และซิงก์ให้ทั้งทีมเรียบร้อยแล้วครับ');
     }
 
     function setupIphoneFullScreenApp() {
@@ -11899,6 +12201,38 @@ function openNewAlbumModal() {
             ปิดหน้าต่าง
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADMIN CATEGORY ACCESS CONTROL ==================== -->
+  <div id="category-access-modal" onclick="if(event.target === this) closeCategoryAccessModal()"
+    class="hidden fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-[#1B212C] text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-5 h-5 text-amber-400"></i>
+          <h3 class="font-semibold text-sm">ตั้งค่าสิทธิ์เข้าถึงหมวดหมู่ (Admin)</h3>
+        </div>
+        <button type="button" onclick="closeCategoryAccessModal()" class="text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div id="cat-access-tabs" class="grid grid-cols-3 gap-2"></div>
+        <div id="cat-access-body" class="space-y-3"></div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeCategoryAccessModal()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer">
+          ยกเลิก
+        </button>
+        <button type="button" onclick="saveCategoryAccessSettings()"
+          class="px-5 py-2 rounded-xl text-xs font-semibold btn-cspm-primary cursor-pointer flex items-center gap-1.5">
+          <i data-lucide="save" class="w-3.5 h-3.5"></i> บันทึกสิทธิ์และซิงก์ทั้งทีม
+        </button>
       </div>
     </div>
   </div>
