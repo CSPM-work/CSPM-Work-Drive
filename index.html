@@ -692,11 +692,21 @@
 
           <!-- Admin Activity Status Button (Visible ONLY for sarunchana.h) -->
           <button id="admin-logs-nav-btn" type="button" onclick="openAdminLogsModal()"
-            class="hidden px-3 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white border border-amber-400/50 text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition"
-            title="ดูประวัติการใช้งานทีม: ใครเพิ่มรูป ลบอัลบั้ม หรือดาวน์โหลดอัลบั้มไหนไป (เฉพาะ Admin)">
+            class="hidden px-3 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white border border-amber-400/50 text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition relative"
+            title="ดูประวัติการใช้งานทีมและคำขออนุมัติลบอัลบั้ม/โฟลเดอร์ (เฉพาะ Admin)">
             <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
             <span class="hidden sm:inline">ประวัติทีม</span>
             <span class="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 text-[10px] font-bold">ADMIN</span>
+            <span id="admin-pending-del-nav-badge" class="hidden px-1.5 py-0.2 rounded-full bg-[#EB2D2D] text-white text-[10px] font-bold animate-pulse" title="มีคำขออนุมัติลบรอดำเนินการ">0</span>
+          </button>
+
+          <!-- Employee My Delete Requests Button (Visible for non-admin users) -->
+          <button id="user-my-requests-nav-btn" type="button" onclick="openMyDeleteRequestsModal()"
+            class="hidden px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100/90 text-amber-950 border border-amber-300/90 text-xs font-semibold shadow-2xs flex items-center gap-1.5 cursor-pointer transition relative"
+            title="ตรวจสอบสถานะคำขออนุมัติลบอัลบั้ม/โฟลเดอร์ที่ฉันส่งไว้">
+            <i data-lucide="clipboard-list" class="w-4 h-4 text-amber-600"></i>
+            <span class="hidden sm:inline">คำขอที่ฉันส่งไว้</span>
+            <span id="user-my-pending-del-badge" class="hidden px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold" title="คำขอที่กำลังรออนุมัติ">0</span>
           </button>
 
           <div class="flex items-center gap-2 pl-2 border-l border-slate-200 relative" id="user-settings-wrapper">
@@ -855,6 +865,10 @@
       <div id="dashboard-view">
         <!-- Admin Live Team Cloud Upload Monitor -->
         <div id="admin-team-cloud-monitor" class="hidden"></div>
+        <!-- Admin Pending Delete Approval Requests Banner -->
+        <div id="admin-pending-delete-banner" class="hidden"></div>
+        <!-- Employee My Pending Delete Requests Banner -->
+        <div id="user-my-requests-banner" class="hidden"></div>
 
         <!-- Stats Banner -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
@@ -1831,7 +1845,7 @@ function setupRealtimeWorkdrive() {
     }
 
     // <merge-start>
-    const MAX_SNAPSHOTS = 8;   // restore points kept (each one is a full copy of all albums and is synced to every device)
+    const MAX_SNAPSHOTS = 2;   // เก็บจุดย้อนเวลาล่าสุด 2 จุดเพื่อลดขนาด workdrive_state และช่วยให้ซิงก์/อัปโหลดเร็วขึ้น
     // 3-way merge: what this device changed (offline) + what the team changed meanwhile, using the last synced copy as base
 
     // Compare values regardless of key order: the cloud database (jsonb) returns object keys in its own order,
@@ -1936,6 +1950,28 @@ function setupRealtimeWorkdrive() {
           }
         });
         return { id: '__cspm_folder_covers__', isSystemLogContainer: true, photos: [], covers: mergedCovers };
+      }
+      if ((l && l.id === '__cspm_delete_requests__') || (r && r.id === '__cspm_delete_requests__')) {
+        const reqKey = x => x && x.id;
+        const mergeReqItem = (li, bi, ri) => {
+          if (!li) return ri;
+          if (!ri) return li;
+          const rank = (st) => (st === 'approved' || st === 'rejected') ? 3 : (st === 'cancelled' ? 2 : 1);
+          const lr = rank(li.status);
+          const rr = rank(ri.status);
+          if (lr !== rr) return lr > rr ? li : ri;
+          return (Number(li.updatedAtMs) || Number(li.createdAtMs) || 0) >= (Number(ri.updatedAtMs) || Number(ri.createdAtMs) || 0) ? li : ri;
+        };
+        const mergedReqs = mergeKeyedList(
+          ((l && l.requests) || []).filter(reqKey),
+          ((b && b.requests) || []).filter(reqKey),
+          ((r && r.requests) || []).filter(reqKey),
+          reqKey,
+          mergeReqItem
+        )
+          .sort((a, z) => (z.createdAtMs || 0) - (a.createdAtMs || 0))
+          .slice(0, 120);
+        return { id: '__cspm_delete_requests__', isSystemLogContainer: true, photos: [], requests: mergedReqs };
       }
       if ((l && l.id === '__cspm_app_settings__') || (r && r.id === '__cspm_app_settings__')) {
         const rSet = (r && r.settings && typeof r.settings === 'object') ? r.settings : {};
@@ -2104,6 +2140,23 @@ function setupRealtimeWorkdrive() {
             }
           });
           return { ...a, covers: cleanCovers };
+        }
+        if (a && a.id === '__cspm_snapshots__') {
+          const trimmedSnaps = (Array.isArray(a.snapshots) ? a.snapshots : [])
+            .filter(s => s && s.id)
+            .sort((x, y) => (y.createdAtMs || 0) - (x.createdAtMs || 0))
+            .slice(0, MAX_SNAPSHOTS)
+            .map(s => ({
+              ...s,
+              albumsData: Array.isArray(s.albumsData)
+                ? s.albumsData.map(alb => ({
+                    ...alb,
+                    coverUrl: (alb.coverUrl && alb.coverUrl.startsWith('data:')) ? '' : (alb.coverUrl || ''),
+                    photos: (alb.photos || []).filter(p => p && !isInlinePhoto(p))
+                  }))
+                : []
+            }));
+          return { ...a, snapshots: trimmedSnaps };
         }
         return {
           ...a,
@@ -2595,7 +2648,28 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     async function deleteProductNameFromList(prodName) {
-      const relatedAlbums = albums.filter(a => a.product === prodName);
+      const relatedAlbums = albums.filter(a => !a.isSystemLogContainer && a.product === prodName);
+      if (!isAdminUser() && relatedAlbums.length > 0) {
+        const totalPics = relatedAlbums.reduce((s, a) => s + (a.photos || []).length, 0);
+        const okReq = confirm(
+          `Product "${prodName}" มีอัลบั้มใช้งานอยู่ ${relatedAlbums.length} อัลบั้ม (${totalPics} รูป)\n` +
+          `การลบอัลบั้มหรือโฟลเดอร์ต้องให้แอดมิน (sarunchana.h) กดอนุมัติก่อน\n\n` +
+          `ต้องการส่งคำขออนุมัติลบ Product นี้ไปยังแอดมินเลยหรือไม่?`
+        );
+        if (!okReq) return;
+        submitDeleteApprovalRequest({
+          type: 'product-global',
+          targetId: prodName,
+          targetTitle: `Product (ทั้งหมด): ${prodName}`,
+          targetDesc: `ขอลบ Product "${prodName}" และอัลบั้มทั้งหมด ${relatedAlbums.length} อัลบั้ม (${totalPics} รูป)`,
+          albumCount: relatedAlbums.length,
+          photoCount: totalPics,
+          albumIds: relatedAlbums.map(a => a.id),
+          navSnapshot: { ...navPath },
+          reason: 'ขอลบชื่อ Product จากหน้าจัดการ Product'
+        });
+        return;
+      }
       const msg = relatedAlbums.length > 0
         ? `ต้องการลบชื่อ Product "${prodName}" รวมถึงอัลบั้มทั้งหมด ${relatedAlbums.length} อัลบั้มภายใต้ Product นี้ใช่หรือไม่?`
         : `ต้องการลบชื่อ Product "${prodName}" ออกจากรายการตัวเลือกใช่หรือไม่?`;
@@ -2898,13 +2972,16 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       saveDeletedIds();
     }
 
-    function saveAlbums() {
+    function saveAlbums(opts = {}) {
       trackDeletedAlbums();
       normalizeAlbumTypes();
       editVersion++;
       setPending(true);
       persistAlbumsLocal();
-      pushTeamStateToCloud();
+      if (!opts || !opts.skipCloudSync) {
+        return pushTeamStateToCloud();
+      }
+      return Promise.resolve(false);
     }
 
     // ==================== AUTHENTICATION & REGISTRATION ====================
@@ -3915,12 +3992,15 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
 
       const adminBtn = document.getElementById('admin-logs-nav-btn');
       const adminBadge = document.getElementById('user-admin-badge');
+      const myReqBtn = document.getElementById('user-my-requests-nav-btn');
       if (isAdminUser()) {
         if (adminBtn) adminBtn.classList.remove('hidden');
         if (adminBadge) adminBadge.classList.remove('hidden');
+        if (myReqBtn) myReqBtn.classList.add('hidden');
       } else {
         if (adminBtn) adminBtn.classList.add('hidden');
         if (adminBadge) adminBadge.classList.add('hidden');
+        if (myReqBtn) myReqBtn.classList.remove('hidden');
       }
 
       applyInstallBannerVisibility();
@@ -4198,6 +4278,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       document.getElementById('stat-photos').textContent = totalPhotos;
       document.getElementById('stat-storage').textContent = formatBytes(totalBytes);
       updateUploaderAndAdminCloudPanels();
+      if (typeof updateDeleteRequestsBadge === 'function') updateDeleteRequestsBadge();
     }
 
     function formatBytes(bytes) {
@@ -7389,7 +7470,7 @@ function openNewAlbumModal() {
         photoCount: processedPhotos.length,
         detail: `เพิ่มรูปภาพจำนวน ${processedPhotos.length} รูป (${sampleNames}${processedPhotos.length > 3 ? ' ...' : ''})`
       });
-      saveAlbums();
+      saveAlbums({ skipCloudSync: true });
       if (isCloudConnected && supabaseClient && navigator.onLine) {
         try {
           setLiveCloudSyncProgress(albSyncLabel, 85, uploadStartMs, true);
@@ -8481,6 +8562,13 @@ function openNewAlbumModal() {
     let pendingClearCloudState = null;
 
     function openGdriveClearCloudConfirmModal(targetAlbums, savedCount, driveFolderUrl, desktopFolderName) {
+      if (!isAdminUser()) {
+        const linkHtml = driveFolderUrl
+          ? ` <a href="${driveFolderUrl}" target="_blank" rel="noopener" class="underline font-bold ml-1">เปิดดูใน Google Drive →</a>`
+          : '';
+        showNasStatus(false, `บันทึกลง Google Drive สำเร็จครบ ${savedCount} รูป (ข้อมูลบน Cloud ยังถูกเก็บรักษาไว้ เฉพาะแอดมิน sarunchana.h เท่านั้นที่สามารถลบอัลบั้มออกจาก Cloud ได้)${linkHtml}`, true);
+        return;
+      }
       pendingClearCloudState = {
         targetAlbums: [...targetAlbums],
         savedCount: savedCount || 0,
@@ -8639,45 +8727,48 @@ function openNewAlbumModal() {
     }
 
     // Albums of the Customer folder `custName` inside the Product that is currently open (same filter as the Customer list)
-    function getCustomerLevelAlbums(custName) {
-      const isMajor = isMajorCustomerClient(navPath.client);
-      const isAc = isAirConditioningClientName(navPath.client);
-      const isFireSec = isFireSecurityClientName(navPath.client);
-      const isSc = isServiceCenterClientName(navPath.client);
-      const isDirect = isDirectProductCustomerFacClient(navPath.client);
+    function getCustomerLevelAlbums(custName, pathOverride = null) {
+      const p = pathOverride || navPath;
+      const isMajor = isMajorCustomerClient(p.client);
+      const isAc = isAirConditioningClientName(p.client);
+      const isFireSec = isFireSecurityClientName(p.client);
+      const isSc = isServiceCenterClientName(p.client);
+      const isDirect = isDirectProductCustomerFacClient(p.client);
       return albums.filter(a => {
-        if (!a || a.isSystemLogContainer || a.client !== navPath.client) return false;
+        if (!a || a.isSystemLogContainer || a.client !== p.client) return false;
         if (isMajor) {
-          return getCustomerBranchOfAlbum(a) === navPath.dept &&
-            (navPath.product === NO_DEPT_TOKEN ? isNoDeptAlbum(a) : (a.dept || 'ทั่วไป') === navPath.product) &&
+          return getCustomerBranchOfAlbum(a) === p.dept &&
+            (p.product === NO_DEPT_TOKEN ? isNoDeptAlbum(a) : (a.dept || 'ทั่วไป') === p.product) &&
             (a.product || 'ไม่ระบุ Product') === custName;
         }
         if (isAc) {
-          return getFacCustomerOfAlbum(a) === navPath.dept &&
-            getAcJobTypeOfAlbum(a) === navPath.product &&
+          return getFacCustomerOfAlbum(a) === p.dept &&
+            getAcJobTypeOfAlbum(a) === p.product &&
             (a.product || 'ไม่ระบุ Product') === custName;
         }
         if (isFireSec) {
-          return (getFacDivisionOfAlbum(a) === navPath.dept || a.dept === navPath.dept) &&
-            getFacCustomerOfAlbum(a) === navPath.product &&
+          return (getFacDivisionOfAlbum(a) === p.dept || a.dept === p.dept) &&
+            getFacCustomerOfAlbum(a) === p.product &&
             (a.product || getFacTeamOfAlbum(a) || 'ไม่ระบุ Product') === custName;
         }
+        const cName = isSc ? getScCustomerOfAlbum(a) : getFacCustomerOfAlbum(a);
         return (isDirect
-          ? ((a.product || 'ไม่ระบุ Product') === navPath.product)
+          ? ((a.product || 'ไม่ระบุ Product') === p.product)
           : (isSc
-              ? ((getScCenterOfAlbum(a) === navPath.dept || a.dept === navPath.dept) && (a.product || 'ไม่ระบุ Product') === navPath.product)
-              : (getFacDivisionOfAlbum(a) === navPath.dept && getFacTeamOfAlbum(a) === navPath.product))) &&
+              ? ((getScCenterOfAlbum(a) === p.dept || a.dept === p.dept) && (a.product || 'ไม่ระบุ Product') === p.product)
+              : (getFacDivisionOfAlbum(a) === p.dept && getFacTeamOfAlbum(a) === p.product))) &&
           !isCustomerlessPlaceholder(a) &&
-          customerNameOfAlbumHere(a) === custName;
+          cName === custName;
       });
     }
 
-    function getDeptLevelAlbumsForDelete(targetId) {
-      const isMajor = isMajorCustomerClient(navPath.client);
-      const isAc = isAirConditioningClientName(navPath.client);
-      const isFac = isNonScFacilityClient(navPath.client);
+    function getDeptLevelAlbumsForDelete(targetId, pathOverride = null) {
+      const p = pathOverride || navPath;
+      const isMajor = isMajorCustomerClient(p.client);
+      const isAc = isAirConditioningClientName(p.client);
+      const isFac = isNonScFacilityClient(p.client);
       return albums.filter(a => {
-        if (!a || a.isSystemLogContainer || a.client !== navPath.client) return false;
+        if (!a || a.isSystemLogContainer || a.client !== p.client) return false;
         if (isMajor) return getCustomerBranchOfAlbum(a) === targetId;
         if (isAc) return getFacCustomerOfAlbum(a) === targetId;
         if (isFac) return getFacDivisionOfAlbum(a) === targetId || a.dept === targetId;
@@ -8685,32 +8776,33 @@ function openNewAlbumModal() {
       });
     }
 
-    function getProductLevelAlbumsForDelete(targetId) {
-      const isMajor = isMajorCustomerClient(navPath.client);
-      const isAc = isAirConditioningClientName(navPath.client);
-      const isFireSec = isFireSecurityClientName(navPath.client);
-      const isDirect = isDirectProductCustomerFacClient(navPath.client);
-      const isFac = isNonScFacilityClient(navPath.client) && !isDirect;
+    function getProductLevelAlbumsForDelete(targetId, pathOverride = null) {
+      const p = pathOverride || navPath;
+      const isMajor = isMajorCustomerClient(p.client);
+      const isAc = isAirConditioningClientName(p.client);
+      const isFireSec = isFireSecurityClientName(p.client);
+      const isDirect = isDirectProductCustomerFacClient(p.client);
+      const isFac = isNonScFacilityClient(p.client) && !isDirect;
       return albums.filter(a => {
-        if (!a || a.isSystemLogContainer || a.client !== navPath.client) return false;
+        if (!a || a.isSystemLogContainer || a.client !== p.client) return false;
         if (isMajor) {
-          return getCustomerBranchOfAlbum(a) === navPath.dept && (a.dept || 'ทั่วไป') === targetId;
+          return getCustomerBranchOfAlbum(a) === p.dept && (a.dept || 'ทั่วไป') === targetId;
         }
         if (isAc) {
-          return getFacCustomerOfAlbum(a) === navPath.dept && getAcJobTypeOfAlbum(a) === targetId;
+          return getFacCustomerOfAlbum(a) === p.dept && getAcJobTypeOfAlbum(a) === targetId;
         }
         if (isFireSec) {
-          return (getFacDivisionOfAlbum(a) === navPath.dept || a.dept === navPath.dept) &&
+          return (getFacDivisionOfAlbum(a) === p.dept || a.dept === p.dept) &&
             getFacCustomerOfAlbum(a) === targetId;
         }
         if (isDirect) {
           return (a.product || 'ไม่ระบุ Product') === targetId;
         }
         if (isFac) {
-          return (getFacDivisionOfAlbum(a) === navPath.dept || a.dept === navPath.dept) &&
+          return (getFacDivisionOfAlbum(a) === p.dept || a.dept === p.dept) &&
             (getFacTeamOfAlbum(a) === targetId || a.product === targetId);
         }
-        return (navPath.dept === NO_DEPT_TOKEN ? isNoDeptAlbum(a) : a.dept === navPath.dept) && a.product === targetId;
+        return (p.dept === NO_DEPT_TOKEN ? isNoDeptAlbum(a) : a.dept === p.dept) && a.product === targetId;
       });
     }
 
@@ -8901,7 +8993,7 @@ function openNewAlbumModal() {
         return;
       }
 
-      captureTimeSnapshot(`ก่อนย้ายอัลบั้ม (${sourceDesc} -> ${destPreview})`);
+      const preMoveSnapId = captureTimeSnapshot(`ก่อนย้ายอัลบั้ม (${sourceDesc} -> ${destPreview})`);
 
       const removedMergedIds = new Set();
       let movedPhotosCount = 0;
@@ -8971,6 +9063,7 @@ function openNewAlbumModal() {
       }
 
       recordActivityLog('add_photos', {
+        snapshotId: preMoveSnapId,
         albumTitle: `ย้ายอัลบั้มไปยัง ${destPreview}`,
         photoCount: movedPhotosCount,
         detail: `แอดมิน ${currentUser.name} ย้ายอัลบั้ม (${toMove.length} อัลบั้ม, ${movedPhotosCount} รูป) จาก "${sourceDesc}" ไปยัง "${destPreview}"`
@@ -9409,7 +9502,7 @@ function openNewAlbumModal() {
       c.settings.showInstallBanner = boolVal;
       c.settings.updatedBy = currentUser ? currentUser.name : 'sarunchana.h';
       c.settings.updatedAtMs = Date.now();
-      saveAlbums();
+      saveAlbums({ skipCloudSync: true });
       applyInstallBannerVisibility();
       lucide.createIcons();
       if (isCloudConnected && supabaseClient && navigator.onLine) {
@@ -9422,6 +9515,7 @@ function openNewAlbumModal() {
     const ALL_CATEGORY_KEYS = ['facility', 'customer', 'safety'];
     let draftCategoryAccess = null;
     let activeCatAccessTab = 'facility';
+    let catAccessSearchQuery = '';
 
     function normalizeCategoryAccessMap(raw) {
       const base = {
@@ -9482,6 +9576,7 @@ function openNewAlbumModal() {
       closeUserSettingsPopover();
       draftCategoryAccess = getCategoryAccessMap();
       activeCatAccessTab = 'facility';
+      catAccessSearchQuery = '';
       renderCategoryAccessModal();
       document.getElementById('category-access-modal').classList.remove('hidden');
       lucide.createIcons();
@@ -9490,11 +9585,13 @@ function openNewAlbumModal() {
     function closeCategoryAccessModal() {
       document.getElementById('category-access-modal').classList.add('hidden');
       draftCategoryAccess = null;
+      catAccessSearchQuery = '';
     }
 
     function switchCatAccessModalTab(cat) {
       if (!ALL_CATEGORY_KEYS.includes(cat)) return;
       activeCatAccessTab = cat;
+      catAccessSearchQuery = '';
       renderCategoryAccessModal();
     }
 
@@ -9502,6 +9599,34 @@ function openNewAlbumModal() {
       if (!draftCategoryAccess || !draftCategoryAccess[cat]) return;
       draftCategoryAccess[cat].mode = mode === 'selected' ? 'selected' : 'all';
       renderCategoryAccessModal();
+    }
+
+    function getCatAccessAllUsers(cat) {
+      const curRule = (draftCategoryAccess && draftCategoryAccess[cat]) || { users: [] };
+      const accs = getRegisteredAccounts();
+      const userMap = new Map();
+      accs.forEach(a => {
+        const u = String(a && a.username || '').trim().toLowerCase();
+        if (u && u !== 'sarunchana.h') {
+          userMap.set(u, { username: u, dept: a.dept || '-' });
+        }
+      });
+      (curRule.users || []).forEach(u => {
+        if (u && u !== 'sarunchana.h' && !userMap.has(u)) {
+          userMap.set(u, { username: u, dept: '-' });
+        }
+      });
+      return Array.from(userMap.values()).sort((a, b) => a.username.localeCompare(b.username));
+    }
+
+    function getFilteredCatAccessUsers(cat) {
+      const allUsers = getCatAccessAllUsers(cat);
+      const q = String(catAccessSearchQuery || '').trim().toLowerCase();
+      if (!q) return allUsers;
+      return allUsers.filter(u =>
+        u.username.toLowerCase().includes(q) ||
+        String(u.dept || '').toLowerCase().includes(q)
+      );
     }
 
     function toggleCatAccessUser(cat, username, checked) {
@@ -9512,19 +9637,72 @@ function openNewAlbumModal() {
       if (checked) set.add(u);
       else set.delete(u);
       draftCategoryAccess[cat].users = Array.from(set);
-      renderCategoryAccessModal();
+      renderCatAccessUserListOnly();
     }
 
-    function addManualCatAccessUser(cat) {
-      const inp = document.getElementById('cat-access-manual-user');
-      if (!inp || !draftCategoryAccess || !draftCategoryAccess[cat]) return;
-      const u = extractUsernameFromEmail(inp.value);
-      if (!u) return;
-      if (!draftCategoryAccess[cat].users.includes(u)) {
-        draftCategoryAccess[cat].users.push(u);
+    function onCatAccessSearchInput(val) {
+      catAccessSearchQuery = String(val || '');
+      renderCatAccessUserListOnly();
+    }
+
+    function toggleSelectAllCatAccessUsers(cat, selectAll) {
+      if (!draftCategoryAccess || !draftCategoryAccess[cat]) return;
+      const targetUsers = getFilteredCatAccessUsers(cat);
+      const set = new Set(draftCategoryAccess[cat].users || []);
+      targetUsers.forEach(u => {
+        if (selectAll) set.add(u.username);
+        else set.delete(u.username);
+      });
+      draftCategoryAccess[cat].users = Array.from(set);
+      renderCatAccessUserListOnly();
+    }
+
+    function renderCatAccessUserListOnly() {
+      if (!draftCategoryAccess) return;
+      const curRule = draftCategoryAccess[activeCatAccessTab];
+      const badgeEl = document.getElementById('cat-access-count-badge');
+      const listEl = document.getElementById('cat-access-user-list');
+      const btnSelectAll = document.getElementById('cat-access-select-all-btn');
+      const filteredUsers = getFilteredCatAccessUsers(activeCatAccessTab);
+      const allSelected = filteredUsers.length > 0 && filteredUsers.every(u => curRule.users.includes(u.username));
+
+      if (badgeEl) {
+        badgeEl.textContent = `จำกัดเฉพาะ ${curRule.users.length} คน (+ Admin)`;
       }
-      inp.value = '';
-      renderCategoryAccessModal();
+      if (btnSelectAll) {
+        btnSelectAll.textContent = allSelected ? 'ยกเลิกทั้งหมด' : 'เลือกทั้งหมด';
+        btnSelectAll.setAttribute('onclick', `toggleSelectAllCatAccessUsers('${activeCatAccessTab}', ${!allSelected})`);
+        btnSelectAll.className = allSelected
+          ? 'px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer shrink-0 transition'
+          : 'px-3 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0 transition';
+      }
+      if (!listEl) return;
+
+      listEl.innerHTML = `
+        <div class="p-2.5 bg-amber-50/60 flex items-center justify-between text-xs">
+          <span class="font-bold text-slate-800">sarunchana.h <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-900 ml-1">ADMIN</span></span>
+          <span class="text-[11px] text-emerald-700 font-semibold">เข้าได้เสมอ</span>
+        </div>
+        ${filteredUsers.length === 0
+          ? `<p class="p-4 text-center text-xs text-slate-400">${catAccessSearchQuery.trim() ? 'ไม่พบรายชื่อผู้ใช้งานที่ตรงกับคำค้นหา' : 'ยังไม่มีรายชื่อผู้ใช้งานอื่นที่ลงทะเบียนในระบบ'}</p>`
+          : filteredUsers.map(u => {
+              const checked = curRule.users.includes(u.username);
+              const safeU = escapeHtml(u.username).replace(/'/g, "\\'");
+              return `
+                <label class="p-2.5 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCatAccessUser('${activeCatAccessTab}', '${safeU}', this.checked)"
+                      class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(u.username)}</p>
+                      <p class="text-[10px] text-slate-400 truncate">สังกัด: ${escapeHtml(u.dept)}</p>
+                    </div>
+                  </div>
+                  <span class="text-[10px] font-semibold ${checked ? 'text-emerald-600' : 'text-slate-400'}">${checked ? 'อนุญาต' : 'ล็อก'}</span>
+                </label>`;
+            }).join('')
+        }
+      `;
     }
 
     function renderCategoryAccessModal() {
@@ -9548,26 +9726,11 @@ function openNewAlbumModal() {
       const curRule = draftCategoryAccess[activeCatAccessTab];
       const isSelectedMode = curRule.mode === 'selected';
 
-      const accs = getRegisteredAccounts();
-      const userMap = new Map();
-      accs.forEach(a => {
-        const u = String(a && a.username || '').trim().toLowerCase();
-        if (u && u !== 'sarunchana.h') {
-          userMap.set(u, { username: u, dept: a.dept || '-' });
-        }
-      });
-      (curRule.users || []).forEach(u => {
-        if (u && u !== 'sarunchana.h' && !userMap.has(u)) {
-          userMap.set(u, { username: u, dept: 'เพิ่มเอง' });
-        }
-      });
-      const allUsers = Array.from(userMap.values()).sort((a, b) => a.username.localeCompare(b.username));
-
       bodyEl.innerHTML = `
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-slate-800 text-xs">สิทธิ์เข้าถึงหมวด: ${escapeHtml(typeLabel(activeCatAccessTab))}</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isSelectedMode ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+            <span id="cat-access-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isSelectedMode ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isSelectedMode ? `จำกัดเฉพาะ ${curRule.users.length} คน (+ Admin)` : 'เปิดให้ทุกคนเข้าได้'}
             </span>
           </div>
@@ -9589,43 +9752,26 @@ function openNewAlbumModal() {
         ${isSelectedMode ? `
           <div class="space-y-2.5">
             <div class="flex gap-2">
-              <input id="cat-access-manual-user" type="text" placeholder="พิมพ์ชื่อผู้ใช้ (Username) เพื่อเพิ่มสิทธิ์..."
-                onkeydown="if(event.key==='Enter'){event.preventDefault();addManualCatAccessUser('${activeCatAccessTab}');}"
-                class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-xs focus:border-[#EB2D2D] outline-none" />
-              <button type="button" onclick="addManualCatAccessUser('${activeCatAccessTab}')"
-                class="px-3.5 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0">
-                + เพิ่มชื่อ
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input id="cat-access-search-input" type="text" value="${escapeHtml(catAccessSearchQuery)}"
+                  oninput="onCatAccessSearchInput(this.value)"
+                  placeholder="พิมพ์ชื่อผู้ใช้ (Username) หรือสังกัดเพื่อค้นหา..."
+                  class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-xs focus:border-[#EB2D2D] outline-none" />
+              </div>
+              <button id="cat-access-select-all-btn" type="button" onclick="toggleSelectAllCatAccessUsers('${activeCatAccessTab}', true)"
+                class="px-3 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0 transition">
+                เลือกทั้งหมด
               </button>
             </div>
 
-            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-              <div class="p-2.5 bg-amber-50/60 flex items-center justify-between text-xs">
-                <span class="font-bold text-slate-800">sarunchana.h <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-900 ml-1">ADMIN</span></span>
-                <span class="text-[11px] text-emerald-700 font-semibold">เข้าได้เสมอ</span>
-              </div>
-              ${allUsers.length === 0
-                ? '<p class="p-4 text-center text-xs text-slate-400">ยังไม่มีรายชื่อผู้ใช้งานอื่นที่ลงทะเบียน สามารถพิมพ์เพิ่มชื่อด้านบนได้เลย</p>'
-                : allUsers.map(u => {
-                    const checked = curRule.users.includes(u.username);
-                    const safeU = escapeHtml(u.username).replace(/'/g, "\'");
-                    return `
-                      <label class="p-2.5 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer select-none">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCatAccessUser('${activeCatAccessTab}', '${safeU}', this.checked)"
-                            class="w-4 h-4 rounded accent-[#EB2D2D] cursor-pointer" />
-                          <div class="min-w-0">
-                            <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(u.username)}</p>
-                            <p class="text-[10px] text-slate-400 truncate">สังกัด: ${escapeHtml(u.dept)}</p>
-                          </div>
-                        </div>
-                        <span class="text-[10px] font-semibold ${checked ? 'text-emerald-600' : 'text-slate-400'}">${checked ? 'อนุญาต' : 'ล็อก'}</span>
-                      </label>`;
-                  }).join('')
-              }
-            </div>
+            <div id="cat-access-user-list" class="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white"></div>
           </div>
         ` : ''}
       `;
+      if (isSelectedMode) {
+        renderCatAccessUserListOnly();
+      }
       lucide.createIcons();
     }
 
@@ -9639,7 +9785,7 @@ function openNewAlbumModal() {
       c.settings.categoryAccess = cleanMap;
       c.settings.updatedBy = currentUser ? currentUser.name : 'sarunchana.h';
       c.settings.updatedAtMs = Date.now();
-      saveAlbums();
+      saveAlbums({ skipCloudSync: true });
       closeCategoryAccessModal();
       renderCurrentView();
       if (isCloudConnected && supabaseClient && navigator.onLine) {
@@ -9706,75 +9852,546 @@ function openNewAlbumModal() {
       lucide.createIcons();
     }
 
-    // ==================== UNIFIED DELETE LOGIC (ALBUMS, FOLDERS & SELECTED PHOTOS) ====================
-    let pendingDeleteTask = { type: null, targetId: null };
+    // ==================== UNIFIED DELETE LOGIC & ADMIN APPROVAL REQUESTS ====================
+    const DELETE_APPROVAL_REQUIRED_TYPES = ['album', 'client', 'dept', 'product', 'facCustomer', 'product-global'];
+    let pendingDeleteTask = {
+      type: null,
+      targetId: null,
+      needsApproval: false,
+      targetTitle: '',
+      targetDesc: '',
+      albumCount: 0,
+      photoCount: 0,
+      albumIds: [],
+      navSnapshot: null
+    };
+
+    function requiresAdminDeleteApproval(type) {
+      return !isAdminUser() && DELETE_APPROVAL_REQUIRED_TYPES.includes(type);
+    }
+
+    function getDeleteRequestsContainer() {
+      let container = albums.find(a => a && a.id === '__cspm_delete_requests__');
+      if (!container) {
+        container = { id: '__cspm_delete_requests__', isSystemLogContainer: true, photos: [], requests: [] };
+        albums.push(container);
+      }
+      if (!Array.isArray(container.requests)) container.requests = [];
+      return container;
+    }
+
+    function getAllDeleteRequests() {
+      const c = albums.find(a => a && a.id === '__cspm_delete_requests__');
+      const list = (c && Array.isArray(c.requests)) ? c.requests.filter(r => r && r.id) : [];
+      return [...list].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    }
+
+    function getPendingDeleteRequests() {
+      return getAllDeleteRequests().filter(r => r.status === 'pending');
+    }
+
+    function getDeleteTypeLabelThai(type) {
+      const map = {
+        album: 'อัลบั้มวันที่',
+        client: 'โฟลเดอร์หลัก / ลูกค้า',
+        dept: 'โฟลเดอร์สังกัด / สาขา / ทีม',
+        product: 'โฟลเดอร์ Product / หมวดย่อย',
+        facCustomer: 'โฟลเดอร์ Customer / Product',
+        'product-global': 'ชื่อ Product และอัลบั้มทั้งหมด'
+      };
+      return map[type] || 'โฟลเดอร์ / อัลบั้ม';
+    }
+
+    function updateDeleteRequestsBadge() {
+      const pending = getPendingDeleteRequests();
+      const cnt = pending.length;
+      const navBadge = document.getElementById('admin-pending-del-nav-badge');
+      const tabPill = document.getElementById('admin-tab-requests-pill');
+      const banner = document.getElementById('admin-pending-delete-banner');
+
+      if (navBadge) {
+        if (isAdminUser() && cnt > 0) {
+          navBadge.textContent = String(cnt);
+          navBadge.classList.remove('hidden');
+        } else {
+          navBadge.classList.add('hidden');
+        }
+      }
+
+      if (tabPill) {
+        tabPill.textContent = String(cnt);
+        tabPill.className = cnt > 0
+          ? 'px-1.5 py-0.2 rounded-full bg-[#EB2D2D] text-white text-[10px] font-bold'
+          : 'px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold';
+      }
+
+      if (banner) {
+        if (isAdminUser() && cnt > 0) {
+          const latest = pending[0];
+          banner.classList.remove('hidden');
+          banner.className = 'mb-5 p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs';
+          banner.innerHTML = `
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-[#EB2D2D] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="font-bold text-amber-950 flex items-center gap-1.5 flex-wrap">
+                  <span>มีคำขออนุมัติลบอัลบั้ม / โฟลเดอร์รอดำเนินการ ${cnt} รายการ</span>
+                  <span class="px-2 py-0.5 rounded-full bg-[#EB2D2D] text-white text-[10px] font-bold">รออนุมัติ</span>
+                </p>
+                <p class="text-[11px] text-amber-900 truncate mt-0.5">
+                  ล่าสุด: <strong>${escapeHtml(latest.requestedBy)}</strong> ขอลบ "${escapeHtml(latest.targetTitle)}" (${latest.albumCount || 0} อัลบั้ม • ${latest.photoCount || 0} รูป)
+                </p>
+              </div>
+            </div>
+            <button type="button" onclick="openAdminLogsModal('requests')"
+              class="px-4 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+              <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+              <span>ตรวจสอบและอนุมัติ (${cnt})</span>
+            </button>
+          `;
+          lucide.createIcons();
+        } else {
+          banner.classList.add('hidden');
+          banner.innerHTML = '';
+        }
+      }
+
+      // Employee "My Delete Requests" badge & dashboard banner
+      const myReqs = getMyDeleteRequests();
+      const myPending = myReqs.filter(r => r.status === 'pending');
+      const myPendingCnt = myPending.length;
+      const myBadge = document.getElementById('user-my-pending-del-badge');
+      const myBanner = document.getElementById('user-my-requests-banner');
+
+      if (myBadge) {
+        if (!isAdminUser() && myPendingCnt > 0) {
+          myBadge.textContent = String(myPendingCnt);
+          myBadge.classList.remove('hidden');
+        } else {
+          myBadge.classList.add('hidden');
+        }
+      }
+
+      if (myBanner) {
+        if (!isAdminUser() && myPendingCnt > 0) {
+          const latestMy = myPending[0];
+          myBanner.classList.remove('hidden');
+          myBanner.className = 'mb-5 p-3.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs';
+          myBanner.innerHTML = `
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <i data-lucide="clock" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="font-bold text-amber-950 flex items-center gap-1.5 flex-wrap">
+                  <span>คุณมีคำขออนุมัติลบที่กำลังรอแอดมิน (sarunchana.h) ${myPendingCnt} รายการ</span>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-bold">รออนุมัติ</span>
+                </p>
+                <p class="text-[11px] text-amber-900 truncate mt-0.5">
+                  ล่าสุด: "${escapeHtml(latestMy.targetTitle)}" (${latestMy.albumCount || 0} อัลบั้ม • ${latestMy.photoCount || 0} รูป)
+                </p>
+              </div>
+            </div>
+            <button type="button" onclick="openMyDeleteRequestsModal()"
+              class="px-4 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+              <i data-lucide="clipboard-list" class="w-4 h-4 text-amber-400"></i>
+              <span>ดูคำขอที่ฉันส่งไว้</span>
+            </button>
+          `;
+          lucide.createIcons();
+        } else {
+          myBanner.classList.add('hidden');
+          myBanner.innerHTML = '';
+        }
+      }
+
+      const myModal = document.getElementById('my-delete-requests-modal');
+      if (myModal && !myModal.classList.contains('hidden')) {
+        renderMyDeleteRequestsList();
+      }
+    }
+
+    function getMyDeleteRequests() {
+      if (!currentUser || !currentUser.name) return [];
+      const myName = currentUser.name.trim().toLowerCase();
+      return getAllDeleteRequests().filter(r =>
+        String(r && r.requestedBy || '').trim().toLowerCase() === myName
+      );
+    }
+
+    async function openMyDeleteRequestsModal() {
+      if (!currentUser) return;
+      const modal = document.getElementById('my-delete-requests-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      renderMyDeleteRequestsList();
+      if (isCloudConnected && navigator.onLine) {
+        await syncFromCloud(false, false);
+        renderMyDeleteRequestsList();
+      }
+    }
+
+    function closeMyDeleteRequestsModal() {
+      const modal = document.getElementById('my-delete-requests-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function refreshMyDeleteRequests() {
+      const btn = document.getElementById('my-req-refresh-btn');
+      if (btn) btn.disabled = true;
+      try {
+        if (isCloudConnected && navigator.onLine) {
+          await syncFromCloud(false, false);
+        }
+        renderMyDeleteRequestsList();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function cancelMyDeleteRequest(reqId) {
+      if (!currentUser || !currentUser.name) return;
+      const myName = currentUser.name.trim().toLowerCase();
+      const container = getDeleteRequestsContainer();
+      const req = container.requests.find(r => r && r.id === reqId);
+      if (!req || req.status !== 'pending') {
+        alert('คำขอนี้ถูกดำเนินการไปแล้ว ไม่สามารถยกเลิกได้ครับ');
+        renderMyDeleteRequestsList();
+        return;
+      }
+      if (String(req.requestedBy || '').trim().toLowerCase() !== myName && !isAdminUser()) {
+        alert('คุณสามารถยกเลิกได้เฉพาะคำขอที่ตนเองส่งไว้เท่านั้นครับ');
+        return;
+      }
+      const ok = confirm(`ต้องการยกเลิกคำขออนุมัติลบ "${req.targetTitle}" ใช่หรือไม่?
+(ข้อมูลอัลบั้มและรูปภาพจะยังคงอยู่ตามเดิม)`);
+      if (!ok) return;
+
+      const nowMs = Date.now();
+      req.status = 'cancelled';
+      req.resolvedBy = currentUser.name;
+      req.resolvedAtThai = getThaiNowFormatted();
+      req.resolvedAtMs = nowMs;
+      req.updatedAtMs = nowMs;
+
+      recordActivityLog('cancel_delete_request', {
+        albumTitle: req.targetTitle,
+        photoCount: req.photoCount || 0,
+        detail: `${currentUser.name} ยกเลิกคำขออนุมัติลบ "${req.targetTitle}"`
+      });
+
+      saveAlbums();
+      updateDeleteRequestsBadge();
+      renderMyDeleteRequestsList();
+    }
+
+    function renderMyDeleteRequestsList() {
+      const listEl = document.getElementById('my-requests-list');
+      if (!listEl) return;
+
+      const myReqs = getMyDeleteRequests();
+      const pendingCnt = myReqs.filter(r => r.status === 'pending').length;
+      const approvedCnt = myReqs.filter(r => r.status === 'approved').length;
+      const rejectedOrCancelledCnt = myReqs.filter(r => r.status === 'rejected' || r.status === 'cancelled').length;
+
+      const elPend = document.getElementById('my-req-stat-pending');
+      const elApp = document.getElementById('my-req-stat-approved');
+      const elRej = document.getElementById('my-req-stat-rejected');
+      if (elPend) elPend.textContent = String(pendingCnt);
+      if (elApp) elApp.textContent = String(approvedCnt);
+      if (elRej) elRej.textContent = String(rejectedOrCancelledCnt);
+
+      const filterEl = document.getElementById('my-req-status-filter');
+      const statusFilter = filterEl ? filterEl.value : 'ALL';
+      const filtered = myReqs.filter(r => {
+        if (statusFilter === 'ALL') return true;
+        return r.status === statusFilter;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 text-slate-400">
+            <i data-lucide="clipboard-check" class="w-8 h-8 mx-auto mb-2 opacity-60"></i>
+            <p class="text-xs font-medium">${myReqs.length === 0 ? 'คุณยังไม่เคยส่งคำขออนุมัติลบอัลบั้มหรือโฟลเดอร์' : 'ไม่พบคำขอตามสถานะที่เลือก'}</p>
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(req => {
+        const isPending = req.status === 'pending';
+        const isApproved = req.status === 'approved';
+        const isCancelled = req.status === 'cancelled';
+
+        const statusBadge = isPending
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">รออนุมัติจากแอดมิน</span>'
+          : (isApproved
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">อนุมัติและลบแล้ว</span>'
+              : (isCancelled
+                  ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">ยกเลิกคำขอแล้ว</span>'
+                  : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold">ไม่อนุมัติ (คงข้อมูลไว้)</span>'));
+
+        const cardBorder = isPending
+          ? 'bg-amber-50/45 border-amber-300 shadow-2xs'
+          : (isApproved ? 'bg-emerald-50/35 border-emerald-200/80' : 'bg-white border-slate-200/80');
+
+        return `
+          <div class="p-3.5 rounded-xl border ${cardBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadge}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtml(getDeleteTypeLabelThai(req.type))}</span>
+                <span class="text-[11px] text-slate-400 font-mono">ส่งเมื่อ ${escapeHtml(req.requestedAtThai || '-')}</span>
+              </div>
+              <p class="text-xs font-bold text-slate-900 break-words">${escapeHtml(req.targetTitle || '-')}</p>
+              <p class="text-[11px] text-slate-600">
+                จำนวน <strong>${req.albumCount || 0}</strong> อัลบั้ม (<strong>${req.photoCount || 0}</strong> รูป)
+              </p>
+              ${req.reason ? `<p class="text-[11px] text-amber-900 bg-amber-100/60 px-2.5 py-1 rounded-lg inline-block"><strong>เหตุผลที่ระบุ:</strong> ${escapeHtml(req.reason)}</p>` : ''}
+              ${!isPending && req.resolvedAtThai
+                ? `<p class="text-[10px] ${isApproved ? 'text-emerald-700' : (isCancelled ? 'text-slate-500' : 'text-rose-700')}">
+                    ${isCancelled
+                      ? `ยกเลิกคำขอเมื่อ ${escapeHtml(req.resolvedAtThai)}`
+                      : `${isApproved ? 'อนุมัติ' : 'ปฏิเสธ'}โดย ${escapeHtml(req.resolvedBy || 'sarunchana.h')} เมื่อ ${escapeHtml(req.resolvedAtThai)}`}
+                   </p>`
+                : '<p class="text-[10px] text-amber-700">ข้อมูลจะยังคงอยู่จนกว่าแอดมิน (sarunchana.h) จะกดอนุมัติ</p>'}
+            </div>
+
+            ${isPending ? `
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="cancelMyDeleteRequest('${escapeHtml(req.id)}')"
+                  class="px-3 py-1.5 rounded-xl bg-white hover:bg-red-50 text-slate-700 hover:text-[#EB2D2D] border border-slate-200 hover:border-red-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition">
+                  <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                  <span>ยกเลิกคำขอ</span>
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function submitDeleteApprovalRequest(reqInfo) {
+      const container = getDeleteRequestsContainer();
+      const navSnap = reqInfo.navSnapshot ? { ...reqInfo.navSnapshot } : { ...navPath };
+      const dup = container.requests.find(r =>
+        r && r.status === 'pending' &&
+        r.type === reqInfo.type &&
+        r.targetId === reqInfo.targetId &&
+        JSON.stringify(r.navSnapshot || {}) === JSON.stringify(navSnap || {})
+      );
+      if (dup) {
+        alert(`รายการ "${reqInfo.targetTitle}" มีคำขออนุมัติลบรอแอดมิน (sarunchana.h) อยู่แล้วครับ (ส่งโดย ${dup.requestedBy} เมื่อ ${dup.requestedAtThai})`);
+        return false;
+      }
+
+      const nowMs = Date.now();
+      const reqObj = {
+        id: 'dreq-' + nowMs + '-' + Math.random().toString(36).substr(2, 5),
+        status: 'pending',
+        type: reqInfo.type,
+        targetId: reqInfo.targetId,
+        navSnapshot: navSnap,
+        albumIds: Array.isArray(reqInfo.albumIds) ? reqInfo.albumIds : [],
+        targetTitle: reqInfo.targetTitle || String(reqInfo.targetId || ''),
+        targetDesc: reqInfo.targetDesc || '',
+        albumCount: Number(reqInfo.albumCount) || 0,
+        photoCount: Number(reqInfo.photoCount) || 0,
+        reason: String(reqInfo.reason || '').trim(),
+        requestedBy: currentUser ? currentUser.name : 'unknown',
+        requestedDept: currentUser ? (currentUser.dept || '-') : '-',
+        requestedAtThai: getThaiNowFormatted(),
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+        resolvedBy: '',
+        resolvedAtThai: '',
+        resolvedAtMs: 0
+      };
+
+      container.requests.unshift(reqObj);
+      if (container.requests.length > 120) {
+        container.requests = container.requests.slice(0, 120);
+      }
+
+      recordActivityLog('request_delete', {
+        albumTitle: reqObj.targetTitle,
+        photoCount: reqObj.photoCount,
+        detail: `${reqObj.requestedBy} ส่งคำขออนุมัติลบ${getDeleteTypeLabelThai(reqObj.type)} "${reqObj.targetTitle}" (${reqObj.albumCount} อัลบั้ม, ${reqObj.photoCount} รูป)${reqObj.reason ? ' • เหตุผล: ' + reqObj.reason : ''}`
+      });
+
+      saveAlbums();
+      updateDeleteRequestsBadge();
+      alert(
+        `ส่งคำขออนุมัติลบไปยังแอดมิน (sarunchana.h) เรียบร้อยแล้วครับ\n\n` +
+        `• รายการ: ${reqObj.targetTitle}\n` +
+        `• จำนวน: ${reqObj.albumCount} อัลบั้ม (${reqObj.photoCount} รูป)\n\n` +
+        `ข้อมูลจะยังไม่ถูกลบจนกว่าแอดมินจะกดอนุมัติครับ`
+      );
+      return true;
+    }
 
     function openDeleteConfirmModal(type, targetId = null) {
-      pendingDeleteTask = { type, targetId };
+      const needsApproval = requiresAdminDeleteApproval(type);
       const titleEl = document.getElementById('delete-modal-title');
       const headingEl = document.getElementById('delete-modal-heading');
       const descEl = document.getElementById('delete-modal-desc');
+      const reasonWrap = document.getElementById('delete-request-reason-wrap');
+      const reasonInp = document.getElementById('delete-request-reason');
+      const confirmBtnEl = document.getElementById('delete-modal-confirm-btn');
+      const iconBoxEl = document.getElementById('delete-modal-icon-box');
+
+      let targetTitle = '';
+      let targetDesc = '';
+      let albumCount = 0;
+      let photoCount = 0;
+      let albumIds = [];
 
       if (type === 'album') {
         const alb = albums.find(a => a.id === targetId);
         if (!alb) return;
-        titleEl.textContent = 'ยืนยันการลบอัลบั้มนี้เท่านั้น';
-        headingEl.textContent = `ลบอัลบั้มวันที่ ${alb.thaiDate} (${alb.client} • ${alb.product})?`;
-        descEl.textContent = `จะลบเฉพาะอัลบั้มนี้ (${alb.photos.length} รูป) เท่านั้น อัลบั้มอื่นและโฟลเดอร์หลักจะไม่ถูกลบ`;
+        albumCount = 1;
+        photoCount = (alb.photos || []).length;
+        albumIds = [alb.id];
+        targetTitle = formatFullAlbumSyncLabel(alb) || `วันที่ ${alb.thaiDate} (${alb.client} • ${alb.product})`;
+        targetDesc = `อัลบั้มวันที่ ${alb.thaiDate} (${photoCount} รูป)`;
+        titleEl.textContent = needsApproval ? 'ส่งคำขออนุมัติลบอัลบั้ม (รอแอดมิน)' : 'ยืนยันการลบอัลบั้มนี้เท่านั้น';
+        headingEl.textContent = needsApproval
+          ? `ส่งคำขอให้แอดมินอนุมัติลบอัลบั้มวันที่ ${alb.thaiDate}?`
+          : `ลบอัลบั้มวันที่ ${alb.thaiDate} (${alb.client} • ${alb.product})?`;
+        descEl.textContent = needsApproval
+          ? `การลบทั้งอัลบั้ม (${photoCount} รูป) ต้องให้แอดมิน (sarunchana.h) กดอนุมัติก่อน ข้อมูลจะยังไม่ถูกลบจนกว่าจะได้รับอนุมัติ`
+          : `จะลบเฉพาะอัลบั้มนี้ (${photoCount} รูป) เท่านั้น อัลบั้มอื่นและโฟลเดอร์หลักจะไม่ถูกลบ`;
       } else if (type === 'client') {
-        const matched = albums.filter(a => a.client === targetId);
-        const totalPics = matched.reduce((s, a) => s + a.photos.length, 0);
-        titleEl.textContent = 'ยืนยันการลบโฟลเดอร์ลูกค้า';
-        headingEl.textContent = `ลบโฟลเดอร์ลูกค้า "${targetId}"?`;
-        descEl.textContent = `ระบบจะลบอัลบั้มย่อยทั้งหมด ${matched.length} อัลบั้ม และรูปภาพรวม ${totalPics} รูป ภายใต้ลูกค้ารายนี้`;
+        const matched = albums.filter(a => !a.isSystemLogContainer && a.client === targetId);
+        const realCount = matched.filter(a => !a.isFolderPlaceholder && a.thaiDate).length || matched.length;
+        albumCount = realCount;
+        photoCount = matched.reduce((s, a) => s + (a.photos || []).length, 0);
+        albumIds = matched.map(a => a.id);
+        targetTitle = `โฟลเดอร์: ${targetId}`;
+        targetDesc = `อัลบั้มย่อยทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป`;
+        titleEl.textContent = needsApproval ? 'ส่งคำขออนุมัติลบโฟลเดอร์ (รอแอดมิน)' : 'ยืนยันการลบโฟลเดอร์ลูกค้า';
+        headingEl.textContent = needsApproval
+          ? `ส่งคำขอให้แอดมินอนุมัติลบโฟลเดอร์ "${targetId}"?`
+          : `ลบโฟลเดอร์ลูกค้า "${targetId}"?`;
+        descEl.textContent = needsApproval
+          ? `โฟลเดอร์นี้มี ${realCount} อัลบั้ม (${photoCount} รูป) การลบทั้งโฟลเดอร์ต้องรอแอดมิน (sarunchana.h) กดอนุมัติก่อน`
+          : `ระบบจะลบอัลบั้มย่อยทั้งหมด ${matched.length} อัลบั้ม และรูปภาพรวม ${photoCount} รูป ภายใต้ลูกค้ารายนี้`;
       } else if (type === 'dept') {
         const matched = getDeptLevelAlbumsForDelete(targetId);
         const realCount = matched.filter(a => !a.isFolderPlaceholder && a.thaiDate).length;
-        const totalPics = matched.reduce((s, a) => s + (a.photos || []).length, 0);
-        titleEl.textContent = 'ยืนยันการลบโฟลเดอร์';
-        headingEl.textContent = `ลบโฟลเดอร์ "${targetId}" ใน ${navPath.client}?`;
-        descEl.textContent = `ระบบจะลบอัลบั้มย่อยทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${totalPics} รูป ภายใต้โฟลเดอร์นี้`;
+        albumCount = realCount;
+        photoCount = matched.reduce((s, a) => s + (a.photos || []).length, 0);
+        albumIds = matched.map(a => a.id);
+        targetTitle = `${navPath.client} > ${targetId}`;
+        targetDesc = `อัลบั้มย่อยทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป`;
+        titleEl.textContent = needsApproval ? 'ส่งคำขออนุมัติลบโฟลเดอร์ (รอแอดมิน)' : 'ยืนยันการลบโฟลเดอร์';
+        headingEl.textContent = needsApproval
+          ? `ส่งคำขอให้แอดมินอนุมัติลบโฟลเดอร์ "${targetId}"?`
+          : `ลบโฟลเดอร์ "${targetId}" ใน ${navPath.client}?`;
+        descEl.textContent = needsApproval
+          ? `โฟลเดอร์ "${targetId}" ใน ${navPath.client} มี ${realCount} อัลบั้ม (${photoCount} รูป) ต้องให้แอดมิน (sarunchana.h) กดอนุมัติก่อน`
+          : `ระบบจะลบอัลบั้มย่อยทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป ภายใต้โฟลเดอร์นี้`;
       } else if (type === 'product') {
         const isAcDel = isAirConditioningClientName(navPath.client);
         const isFireSecDel = isFireSecurityClientName(navPath.client);
+        const isDirectFacDel = isDirectProductCustomerFacClient(navPath.client);
         const grpDelLabel = isAcDel ? 'PM / CM' : (isFireSecDel ? 'Customer (Site)' : 'Product');
         const matched = getProductLevelAlbumsForDelete(targetId);
         const realCount = matched.filter(a => !a.isFolderPlaceholder && a.thaiDate).length;
-        const totalPics = matched.reduce((s, a) => s + (a.photos || []).length, 0);
-        titleEl.textContent = `ยืนยันการลบโฟลเดอร์ ${grpDelLabel}`;
-        headingEl.textContent = `ลบโฟลเดอร์ "${targetId}"?`;
-        descEl.textContent = `ระบบจะลบอัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${totalPics} รูป ภายใต้ ${grpDelLabel} นี้`;
+        albumCount = realCount;
+        photoCount = matched.reduce((s, a) => s + (a.photos || []).length, 0);
+        albumIds = matched.map(a => a.id);
+        targetTitle = isDirectFacDel ? `${navPath.client} > ${targetId}` : `${navPath.client} > ${navPath.dept} > ${targetId}`;
+        targetDesc = `อัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป ภายใต้ ${grpDelLabel}`;
+        titleEl.textContent = needsApproval ? `ส่งคำขออนุมัติลบโฟลเดอร์ ${grpDelLabel}` : `ยืนยันการลบโฟลเดอร์ ${grpDelLabel}`;
+        headingEl.textContent = needsApproval
+          ? `ส่งคำขอให้แอดมินอนุมัติลบโฟลเดอร์ "${targetId}"?`
+          : `ลบโฟลเดอร์ "${targetId}"?`;
+        descEl.textContent = needsApproval
+          ? `โฟลเดอร์นี้มี ${realCount} อัลบั้ม (${photoCount} รูป) ต้องให้แอดมิน (sarunchana.h) กดอนุมัติก่อนจึงจะลบ`
+          : `ระบบจะลบอัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป ภายใต้ ${grpDelLabel} นี้`;
       } else if (type === 'facCustomer') {
         const matched = getCustomerLevelAlbums(targetId);
         const realCount = matched.filter(a => !a.isFolderPlaceholder && a.thaiDate).length;
-        const totalPics = matched.reduce((s, a) => s + (a.photos || []).length, 0);
-        titleEl.textContent = 'ยืนยันการลบโฟลเดอร์ Customer';
-        headingEl.textContent = `ลบโฟลเดอร์ Customer \"${targetId}\"?`;
-        descEl.textContent = `ระบบจะลบอัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${totalPics} รูป ภายใต้ Customer นี้`;
+        albumCount = realCount;
+        photoCount = matched.reduce((s, a) => s + (a.photos || []).length, 0);
+        albumIds = matched.map(a => a.id);
+        targetTitle = `${navPath.client} > ${navPath.dept} > ${navPath.product} > ${targetId}`;
+        targetDesc = `อัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป`;
+        titleEl.textContent = needsApproval ? 'ส่งคำขออนุมัติลบโฟลเดอร์ (รอแอดมิน)' : 'ยืนยันการลบโฟลเดอร์ Customer';
+        headingEl.textContent = needsApproval
+          ? `ส่งคำขอให้แอดมินอนุมัติลบโฟลเดอร์ "${targetId}"?`
+          : `ลบโฟลเดอร์ Customer "${targetId}"?`;
+        descEl.textContent = needsApproval
+          ? `โฟลเดอร์นี้มี ${realCount} อัลบั้ม (${photoCount} รูป) ต้องให้แอดมิน (sarunchana.h) กดอนุมัติก่อนจึงจะลบ`
+          : `ระบบจะลบอัลบั้มวันที่ทั้งหมด ${realCount} อัลบั้ม และรูปภาพรวม ${photoCount} รูป ภายใต้ Customer นี้`;
       } else if (type === 'selected-photos') {
         const count = selectedPhotoIds.size;
         if (count === 0) return;
         titleEl.textContent = 'ยืนยันการลบรูปภาพที่เลือก';
         headingEl.textContent = `ลบรูปภาพที่คลิกเลือกไว้จำนวน ${count} รูป?`;
-        descEl.textContent = 'รูปภาพที่เลือกจะถูกลบออกจากอัลบั้มและพื้นที่ Cloud อย่างถาวร';
+        descEl.textContent = 'รูปภาพที่เลือกจะถูกลบออกจากอัลบั้ม (แอดมินสามารถกู้คืนจากถังขยะได้หากเผลอลบ)';
       } else if (type === 'single-photo') {
         const album = albums.find(a => a.id === activeAlbumId);
         const ph = album ? album.photos.find(p => p.id === targetId) : null;
         if (!ph) return;
         titleEl.textContent = 'ยืนยันการลบรูปภาพ';
         headingEl.textContent = `ลบรูปภาพ "${ph.caption || 'ภาพถ่ายหน้างาน'}"?`;
-        descEl.textContent = 'รูปภาพนี้จะถูกลบออกจากอัลบั้มและพื้นที่ Cloud อย่างถาวร';
+        descEl.textContent = 'รูปภาพนี้จะถูกลบออกจากอัลบั้ม (แอดมินสามารถกู้คืนจากถังขยะได้หากเผลอลบ)';
       }
 
-      const confirmBtnEl = document.getElementById('delete-modal-confirm-btn');
-      if (confirmBtnEl) confirmBtnEl.disabled = false;
+      pendingDeleteTask = {
+        type,
+        targetId,
+        needsApproval,
+        targetTitle,
+        targetDesc,
+        albumCount,
+        photoCount,
+        albumIds,
+        navSnapshot: { ...navPath }
+      };
+
+      if (reasonWrap) reasonWrap.classList.toggle('hidden', !needsApproval);
+      if (reasonInp) reasonInp.value = '';
+      if (iconBoxEl) {
+        iconBoxEl.className = needsApproval
+          ? 'w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0'
+          : 'w-11 h-11 rounded-2xl bg-red-50 text-[#EB2D2D] flex items-center justify-center shrink-0';
+        iconBoxEl.innerHTML = needsApproval
+          ? '<i data-lucide="shield-alert" class="w-6 h-6"></i>'
+          : '<i data-lucide="alert-triangle" class="w-6 h-6"></i>';
+      }
+      if (confirmBtnEl) {
+        confirmBtnEl.disabled = false;
+        if (needsApproval) {
+          confirmBtnEl.className = 'px-5 py-2 rounded-xl text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs cursor-pointer flex items-center gap-1.5 transition';
+          confirmBtnEl.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>ส่งคำขออนุมัติลบ</span>';
+        } else {
+          confirmBtnEl.className = 'px-5 py-2 rounded-xl text-sm font-semibold btn-cspm-primary cursor-pointer flex items-center gap-1.5';
+          confirmBtnEl.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4"></i><span>ยืนยันการลบ</span>';
+        }
+      }
       document.getElementById('delete-confirm-modal').classList.remove('hidden');
       lucide.createIcons();
     }
 
     function closeDeleteConfirmModal() {
       document.getElementById('delete-confirm-modal').classList.add('hidden');
-      pendingDeleteTask = { type: null, targetId: null };
+      pendingDeleteTask = {
+        type: null,
+        targetId: null,
+        needsApproval: false,
+        targetTitle: '',
+        targetDesc: '',
+        albumCount: 0,
+        photoCount: 0,
+        albumIds: [],
+        navSnapshot: null
+      };
     }
 
     function getTrashContainer() {
@@ -9984,205 +10601,263 @@ function openNewAlbumModal() {
       if (tabPill) tabPill.textContent = String(cnt);
     }
 
+    async function performDirectDeletion(type, targetId, ctxNavPath = null, opts = {}) {
+      const p = ctxNavPath || navPath;
+      const actorText = opts.requestedBy
+        ? `โดยแอดมิน ${currentUser ? currentUser.name : 'admin'} (อนุมัติคำขอของ ${opts.requestedBy})`
+        : `โดย ${currentUser ? currentUser.name : 'user'}`;
+      const preDeleteSnapId = captureTimeSnapshot(`ก่อนทำรายการลบ (${type}) ${actorText}`);
+      const logActionType = opts.logActionType || null;
+      const reasonSuffix = opts.reason ? ` • เหตุผล: ${opts.reason}` : '';
+
+      if (type === 'album') {
+        const targetAlb = albums.find(a => a && a.id === targetId);
+        if (targetAlb) {
+          await removeCloudPhotosForAlbums([targetAlb]);
+          const remainingAlbums = albums.filter(a => a.id !== targetId);
+          // Keep the outer/parent folder (client/dept/product) intact if no other album shares it
+          const hasSiblingInGroup = remainingAlbums.some(a =>
+            !a.isSystemLogContainer &&
+            a.client === targetAlb.client &&
+            a.dept === targetAlb.dept &&
+            a.product === targetAlb.product
+          );
+          if (!hasSiblingInGroup) {
+            remainingAlbums.unshift({
+              id: 'fld-' + Date.now(),
+              type: getAlbumType(targetAlb),
+              client: targetAlb.client,
+              dept: targetAlb.dept,
+              product: targetAlb.product,
+              facDivision: targetAlb.facDivision || '',
+              facTeam: targetAlb.facTeam || '',
+              facCustomer: targetAlb.facCustomer || '',
+              thaiDate: '',
+              note: '',
+              isServiceCenter: !!targetAlb.isServiceCenter,
+              serviceCenter: targetAlb.serviceCenter || '',
+              siteName: targetAlb.siteName || '',
+              scCustomer: targetAlb.scCustomer || '',
+              coverUrl: '',
+              coverPosition: '50% 50%',
+              isFolderPlaceholder: true,
+              photos: []
+            });
+          }
+          albums = remainingAlbums;
+          recordActivityLog(logActionType || 'delete_album', {
+            snapshotId: preDeleteSnapId,
+            albumTitle: `${targetAlb.client} • ${targetAlb.dept} • ${targetAlb.product} (${targetAlb.thaiDate})`,
+            photoCount: (targetAlb.photos || []).length,
+            detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบอัลบั้มวันที่ ${targetAlb.thaiDate} ของลูกค้า ${targetAlb.client} (มีรูปภาพ ${(targetAlb.photos || []).length} รูป)${reasonSuffix}`
+          });
+          if (!opts.skipSave) saveAlbums();
+        }
+        if (activeAlbumId === targetId) {
+          activeAlbumId = null;
+        }
+        return true;
+      } else if (type === 'client') {
+        const toDelete = albums.filter(a => !a.isSystemLogContainer && a.client === targetId);
+        const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
+        await removeCloudPhotosForAlbums(toDelete);
+        albums = albums.filter(a => a.isSystemLogContainer || a.client !== targetId);
+        recordActivityLog(logActionType || 'delete_folder', {
+          snapshotId: preDeleteSnapId,
+          albumTitle: `ลูกค้า: ${targetId}`,
+          photoCount: totalPics,
+          detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบโฟลเดอร์ลูกค้า "${targetId}" (${toDelete.length} อัลบั้ม, ${totalPics} รูป)${reasonSuffix}`
+        });
+        if (navPath.client === targetId) {
+          navPath = { client: null, dept: null, product: null, facCustomer: null };
+          activeAlbumId = null;
+        }
+        if (!opts.skipSave) saveAlbums();
+        return true;
+      } else if (type === 'dept') {
+        const toDelete = getDeptLevelAlbumsForDelete(targetId, p);
+        const toDeleteIds = new Set(toDelete.map(a => a.id));
+        const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
+        await removeCloudPhotosForAlbums(toDelete);
+        albums = albums.filter(a => !toDeleteIds.has(a.id));
+        recordActivityLog(logActionType || 'delete_folder', {
+          snapshotId: preDeleteSnapId,
+          albumTitle: `${p.client} > ${targetId}`,
+          photoCount: totalPics,
+          detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบโฟลเดอร์ "${targetId}" ใน ${p.client} (${toDelete.length} อัลบั้ม, ${totalPics} รูป)${reasonSuffix}`
+        });
+        if (activeAlbumId && toDeleteIds.has(activeAlbumId)) activeAlbumId = null;
+        if (!opts.skipSave) saveAlbums();
+        return true;
+      } else if (type === 'product') {
+        const isDirectFacDel = isDirectProductCustomerFacClient(p.client);
+        const toDelete = getProductLevelAlbumsForDelete(targetId, p);
+        const toDeleteIds = new Set(toDelete.map(a => a.id));
+        const remainingAlbums = albums.filter(a => !toDeleteIds.has(a.id));
+        const hasSiblingClient = remainingAlbums.some(a => !a.isSystemLogContainer && a.client === p.client);
+        if (!hasSiblingClient && p.client) {
+          remainingAlbums.unshift({
+            id: 'fld-' + Date.now(),
+            type: typeOfClient(p.client) || currentAlbumType || 'facility',
+            client: p.client,
+            dept: p.client,
+            product: '',
+            thaiDate: '',
+            note: '',
+            coverUrl: '',
+            coverPosition: '50% 50%',
+            isFolderPlaceholder: true,
+            photos: []
+          });
+        }
+        albums = remainingAlbums;
+        const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
+        await removeCloudPhotosForAlbums(toDelete);
+        const stillUsedElsewhere = albums.some(a => !a.isSystemLogContainer && !a.isFolderPlaceholder && a.product === targetId);
+        if (!stillUsedElsewhere) {
+          saveProducts(getProducts().filter(pr => pr !== targetId));
+        }
+        recordActivityLog(logActionType || 'delete_folder', {
+          snapshotId: preDeleteSnapId,
+          albumTitle: isDirectFacDel ? `${p.client} > ${targetId}` : `${p.client} > ${p.dept} > ${targetId}`,
+          photoCount: totalPics,
+          detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบโฟลเดอร์ Product "${targetId}" (${toDelete.length} อัลบั้ม, ${totalPics} รูป)${reasonSuffix}`
+        });
+        if (activeAlbumId && toDeleteIds.has(activeAlbumId)) activeAlbumId = null;
+        if (!opts.skipSave) saveAlbums();
+        return true;
+      } else if (type === 'facCustomer') {
+        const toDelete = getCustomerLevelAlbums(targetId, p);
+        const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
+        const realCount = toDelete.filter(a => !a.isFolderPlaceholder && a.thaiDate).length;
+        const toDeleteIds = new Set(toDelete.map(a => a.id));
+        const ref = toDelete[0];
+        await removeCloudPhotosForAlbums(toDelete);
+        const remainingAlbums = albums.filter(a => !toDeleteIds.has(a.id));
+        const productStillHasAlbums = remainingAlbums.some(a => !a.isSystemLogContainer && a.client === p.client &&
+          (a.product || '') === (p.product || '') && (a.dept === p.dept || getFacDivisionOfAlbum(a) === p.dept || getScCenterOfAlbum(a) === p.dept));
+        if (ref && !productStillHasAlbums) {
+          remainingAlbums.unshift({
+            id: 'fld-' + Date.now(),
+            type: getAlbumType(ref),
+            client: ref.client,
+            dept: ref.dept,
+            product: ref.product,
+            facDivision: ref.facDivision || '',
+            facTeam: ref.facTeam || '',
+            facCustomer: '',
+            thaiDate: '',
+            note: '',
+            isServiceCenter: !!ref.isServiceCenter,
+            serviceCenter: ref.serviceCenter || '',
+            siteName: '',
+            scCustomer: '',
+            coverUrl: '',
+            coverPosition: '50% 50%',
+            isFolderPlaceholder: true,
+            photos: []
+          });
+        }
+        albums = remainingAlbums;
+        recordActivityLog(logActionType || 'delete_folder', {
+          snapshotId: preDeleteSnapId,
+          albumTitle: `${p.client} > ${p.dept} > ${p.product} > ${targetId}`,
+          photoCount: totalPics,
+          detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบโฟลเดอร์ Customer "${targetId}" (${realCount} อัลบั้ม, ${totalPics} รูป)${reasonSuffix}`
+        });
+        if (activeAlbumId && toDeleteIds.has(activeAlbumId)) activeAlbumId = null;
+        if (!opts.skipSave) saveAlbums();
+        return true;
+      } else if (type === 'product-global') {
+        const toDelete = albums.filter(a => !a.isSystemLogContainer && a.product === targetId);
+        const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
+        await removeCloudPhotosForAlbums(toDelete);
+        albums = albums.filter(a => a.isSystemLogContainer || a.product !== targetId);
+        saveProducts(getProducts().filter(pr => pr !== targetId));
+        recordActivityLog(logActionType || 'delete_folder', {
+          snapshotId: preDeleteSnapId,
+          albumTitle: `Product (ทั้งหมด): ${targetId}`,
+          photoCount: totalPics,
+          detail: `${opts.requestedBy ? `[อนุมัติคำขอของ ${opts.requestedBy}] ` : ''}ลบชื่อ Product "${targetId}" และอัลบั้มทั้งหมด (${toDelete.length} อัลบั้ม, ${totalPics} รูป)${reasonSuffix}`
+        });
+        if (!opts.skipSave) saveAlbums();
+        return true;
+      } else if (type === 'selected-photos') {
+        const album = albums.find(a => a.id === activeAlbumId);
+        if (album) {
+          const toDeletePhotos = album.photos.filter(pItem => selectedPhotoIds.has(pItem.id));
+          await removeCloudPhotosForAlbums([{ photos: toDeletePhotos }]);
+          album.photos = album.photos.filter(pItem => !selectedPhotoIds.has(pItem.id));
+          selectedPhotoIds.clear();
+          recordActivityLog('delete_photos', {
+            snapshotId: preDeleteSnapId,
+            albumTitle: `${album.client} • ${album.dept} • ${album.product} (${album.thaiDate})`,
+            photoCount: toDeletePhotos.length,
+            detail: `ลบรูปภาพจำนวน ${toDeletePhotos.length} รูป ออกจากอัลบั้มวันที่ ${album.thaiDate}`
+          });
+          if (!opts.skipSave) saveAlbums();
+        }
+        return true;
+      } else if (type === 'single-photo') {
+        const album = albums.find(a => a.id === activeAlbumId);
+        if (album) {
+          const targetPhoto = album.photos.find(pItem => pItem.id === targetId);
+          if (targetPhoto) {
+            await removeCloudPhotosForAlbums([{ photos: [targetPhoto] }]);
+          }
+          album.photos = album.photos.filter(pItem => pItem.id !== targetId);
+          selectedPhotoIds.delete(targetId);
+          recordActivityLog('delete_photos', {
+            snapshotId: preDeleteSnapId,
+            albumTitle: `${album.client} • ${album.dept} • ${album.product} (${album.thaiDate})`,
+            photoCount: 1,
+            detail: `ลบรูปภาพ "${targetPhoto ? (targetPhoto.caption || 'ภาพถ่ายหน้างาน') : 'ภาพถ่าย'}" ออกจากอัลบั้มวันที่ ${album.thaiDate}`
+          });
+          if (!opts.skipSave) saveAlbums();
+        }
+        return true;
+      }
+      return false;
+    }
+
     async function executeConfirmedDelete() {
-      const { type, targetId } = pendingDeleteTask;
+      const task = { ...pendingDeleteTask };
+      const { type, targetId, needsApproval } = task;
       if (!type) return;
 
       const btn = document.getElementById('delete-modal-confirm-btn');
       btn.disabled = true;
 
       try {
-        captureTimeSnapshot(`ก่อนทำรายการลบ (${type}) โดย ${currentUser ? currentUser.name : 'user'}`);
-        if (type === 'album') {
-          const targetAlb = albums.find(a => a.id === targetId);
-          if (targetAlb) {
-            await removeCloudPhotosForAlbums([targetAlb]);
-            const remainingAlbums = albums.filter(a => a.id !== targetId);
-            // Keep the outer/parent folder (client/dept/product) intact if no other album shares it
-            const hasSiblingInGroup = remainingAlbums.some(a =>
-              !a.isSystemLogContainer &&
-              a.client === targetAlb.client &&
-              a.dept === targetAlb.dept &&
-              a.product === targetAlb.product
-            );
-            if (!hasSiblingInGroup) {
-              remainingAlbums.unshift({
-                id: 'fld-' + Date.now(),
-                type: getAlbumType(targetAlb),
-                client: targetAlb.client,
-                dept: targetAlb.dept,
-                product: targetAlb.product,
-                facDivision: targetAlb.facDivision || '',
-                facTeam: targetAlb.facTeam || '',
-                facCustomer: targetAlb.facCustomer || '',
-                thaiDate: '',
-                note: '',
-                isServiceCenter: !!targetAlb.isServiceCenter,
-                serviceCenter: targetAlb.serviceCenter || '',
-                siteName: targetAlb.siteName || '',
-                scCustomer: targetAlb.scCustomer || '',
-                coverUrl: '',
-                coverPosition: '50% 50%',
-                isFolderPlaceholder: true,
-                photos: []
-              });
-            }
-            albums = remainingAlbums;
-            recordActivityLog('delete_album', {
-              albumTitle: `${targetAlb.client} • ${targetAlb.dept} • ${targetAlb.product} (${targetAlb.thaiDate})`,
-              photoCount: targetAlb.photos.length,
-              detail: `ลบอัลบั้มวันที่ ${targetAlb.thaiDate} ของลูกค้า ${targetAlb.client} (มีรูปภาพ ${targetAlb.photos.length} รูป)`
-            });
-            saveAlbums();
-          }
-          if (activeAlbumId === targetId) {
-            activeAlbumId = null;
-          }
+        if (needsApproval || requiresAdminDeleteApproval(type)) {
+          const reasonInp = document.getElementById('delete-request-reason');
+          const reasonText = reasonInp ? reasonInp.value.trim() : '';
           closeDeleteConfirmModal();
-          showFolderDashboard();
-        } else if (type === 'client') {
-          const toDelete = albums.filter(a => a.client === targetId);
-          const totalPics = toDelete.reduce((s, a) => s + a.photos.length, 0);
-          await removeCloudPhotosForAlbums(toDelete);
-          albums = albums.filter(a => a.client !== targetId);
-          recordActivityLog('delete_folder', {
-            albumTitle: `ลูกค้า: ${targetId}`,
-            photoCount: totalPics,
-            detail: `ลบโฟลเดอร์ลูกค้า "${targetId}" (${toDelete.length} อัลบั้ม, ${totalPics} รูป)`
+          submitDeleteApprovalRequest({
+            type: task.type,
+            targetId: task.targetId,
+            targetTitle: task.targetTitle,
+            targetDesc: task.targetDesc,
+            albumCount: task.albumCount,
+            photoCount: task.photoCount,
+            albumIds: task.albumIds,
+            navSnapshot: task.navSnapshot,
+            reason: reasonText
           });
-          saveAlbums();
-          closeDeleteConfirmModal();
-          showFolderDashboard();
-        } else if (type === 'dept') {
-          const toDelete = getDeptLevelAlbumsForDelete(targetId);
-          const toDeleteIds = new Set(toDelete.map(a => a.id));
-          const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
-          await removeCloudPhotosForAlbums(toDelete);
-          albums = albums.filter(a => !toDeleteIds.has(a.id));
-          recordActivityLog('delete_folder', {
-            albumTitle: `${navPath.client} > ${targetId}`,
-            photoCount: totalPics,
-            detail: `ลบโฟลเดอร์ "${targetId}" ใน ${navPath.client} (${toDelete.length} อัลบั้ม, ${totalPics} รูป)`
-          });
-          saveAlbums();
-          closeDeleteConfirmModal();
-          showFolderDashboard();
-        } else if (type === 'product') {
-          const isDirectFacDel = isDirectProductCustomerFacClient(navPath.client);
-          const toDelete = getProductLevelAlbumsForDelete(targetId);
-          const toDeleteIds = new Set(toDelete.map(a => a.id));
-          const remainingAlbums = albums.filter(a => !toDeleteIds.has(a.id));
-          // Keep the parent CSPM Facility Services / Customer card alive if no other product remains under it
-          const hasSiblingClient = remainingAlbums.some(a => !a.isSystemLogContainer && a.client === navPath.client);
-          if (!hasSiblingClient && navPath.client) {
-            remainingAlbums.unshift({
-              id: 'fld-' + Date.now(),
-              type: currentAlbumType || 'facility',
-              client: navPath.client,
-              dept: navPath.client,
-              product: '',
-              thaiDate: '',
-              note: '',
-              coverUrl: '',
-              coverPosition: '50% 50%',
-              isFolderPlaceholder: true,
-              photos: []
-            });
-          }
-          albums = remainingAlbums;
-          const totalPics = toDelete.reduce((s, a) => s + a.photos.length, 0);
-          await removeCloudPhotosForAlbums(toDelete);
-          const stillUsedElsewhere = albums.some(a => !a.isSystemLogContainer && !a.isFolderPlaceholder && a.product === targetId);
-          if (!stillUsedElsewhere) {
-            saveProducts(getProducts().filter(p => p !== targetId));
-          }
-          recordActivityLog('delete_folder', {
-            albumTitle: isDirectFacDel ? `${navPath.client} > ${targetId}` : `${navPath.client} > ${navPath.dept} > ${targetId}`,
-            photoCount: totalPics,
-            detail: `ลบโฟลเดอร์ Product "${targetId}" (${toDelete.length} อัลบั้ม, ${totalPics} รูป)`
-          });
-          saveAlbums();
-          closeDeleteConfirmModal();
-          showFolderDashboard();
-        } else if (type === 'facCustomer') {
-          const toDelete = getCustomerLevelAlbums(targetId);
-          const totalPics = toDelete.reduce((s, a) => s + (a.photos || []).length, 0);
-          const realCount = toDelete.filter(a => !a.isFolderPlaceholder && a.thaiDate).length;
-          const toDeleteIds = new Set(toDelete.map(a => a.id));
-          const ref = toDelete[0];
-          await removeCloudPhotosForAlbums(toDelete);
-          const remainingAlbums = albums.filter(a => !toDeleteIds.has(a.id));
-          // Keep the parent Product folder alive (without a customer card) when this was its last customer
-          const productStillHasAlbums = remainingAlbums.some(a => !a.isSystemLogContainer && a.client === navPath.client &&
-            (a.product || '') === (navPath.product || '') && (a.dept === navPath.dept || getFacDivisionOfAlbum(a) === navPath.dept || getScCenterOfAlbum(a) === navPath.dept));
-          if (ref && !productStillHasAlbums) {
-            remainingAlbums.unshift({
-              id: 'fld-' + Date.now(),
-              type: getAlbumType(ref),
-              client: ref.client,
-              dept: ref.dept,
-              product: ref.product,
-              facDivision: ref.facDivision || '',
-              facTeam: ref.facTeam || '',
-              facCustomer: '',
-              thaiDate: '',
-              note: '',
-              isServiceCenter: !!ref.isServiceCenter,
-              serviceCenter: ref.serviceCenter || '',
-              siteName: '',
-              scCustomer: '',
-              coverUrl: '',
-              coverPosition: '50% 50%',
-              isFolderPlaceholder: true,
-              photos: []
-            });
-          }
-          albums = remainingAlbums;
-          recordActivityLog('delete_folder', {
-            albumTitle: `${navPath.client} > ${navPath.dept} > ${navPath.product} > ${targetId}`,
-            photoCount: totalPics,
-            detail: `ลบโฟลเดอร์ Customer \"${targetId}\" (${realCount} อัลบั้ม, ${totalPics} รูป)`
-          });
-          saveAlbums();
-          closeDeleteConfirmModal();
-          showFolderDashboard();
-        } else if (type === 'selected-photos') {
-          const album = albums.find(a => a.id === activeAlbumId);
-          if (album) {
-            const toDeletePhotos = album.photos.filter(p => selectedPhotoIds.has(p.id));
-            await removeCloudPhotosForAlbums([{ photos: toDeletePhotos }]);
-            album.photos = album.photos.filter(p => !selectedPhotoIds.has(p.id));
-            selectedPhotoIds.clear();
-            recordActivityLog('delete_photos', {
-              albumTitle: `${album.client} • ${album.dept} • ${album.product} (${album.thaiDate})`,
-              photoCount: toDeletePhotos.length,
-              detail: `ลบรูปภาพจำนวน ${toDeletePhotos.length} รูป ออกจากอัลบั้มวันที่ ${album.thaiDate}`
-            });
-            saveAlbums();
-          }
-          closeDeleteConfirmModal();
-          if (album) openAlbum(album.id);
-        } else if (type === 'single-photo') {
-          const album = albums.find(a => a.id === activeAlbumId);
-          if (album) {
-            const targetPhoto = album.photos.find(p => p.id === targetId);
-            if (targetPhoto) {
-              await removeCloudPhotosForAlbums([{ photos: [targetPhoto] }]);
-            }
-            album.photos = album.photos.filter(p => p.id !== targetId);
-            selectedPhotoIds.delete(targetId);
-            recordActivityLog('delete_photos', {
-              albumTitle: `${album.client} • ${album.dept} • ${album.product} (${album.thaiDate})`,
-              photoCount: 1,
-              detail: `ลบรูปภาพ "${targetPhoto ? (targetPhoto.caption || 'ภาพถ่ายหน้างาน') : 'ภาพถ่าย'}" ออกจากอัลบั้มวันที่ ${album.thaiDate}`
-            });
-            saveAlbums();
-          }
-          closeDeleteConfirmModal();
+          return;
+        }
+
+        await performDirectDeletion(type, targetId, { ...navPath }, {});
+        closeDeleteConfirmModal();
+        if (type === 'single-photo') {
           if (activePhotoId === targetId) {
             closeLightbox();
           }
-          if (album) openAlbum(album.id);
+          if (activeAlbumId) openAlbum(activeAlbumId);
+        } else if (type === 'selected-photos') {
+          if (activeAlbumId) openAlbum(activeAlbumId);
+        } else {
+          showFolderDashboard();
         }
       } finally {
         btn.disabled = false;
@@ -10223,8 +10898,15 @@ function openNewAlbumModal() {
     function captureTimeSnapshot(label) {
       const snapContainer = getSnapshotContainer();
       const cleanAlbums = albums
-        .filter(a => !a.isSystemLogContainer)
-        .map(a => JSON.parse(JSON.stringify(a)));
+        .filter(a => a && !a.isSystemLogContainer)
+        .map(a => {
+          const copy = JSON.parse(JSON.stringify(a));
+          if (copy.coverUrl && copy.coverUrl.startsWith('data:')) copy.coverUrl = '';
+          if (Array.isArray(copy.photos)) {
+            copy.photos = copy.photos.filter(p => p && !isInlinePhoto(p));
+          }
+          return copy;
+        });
 
       const snapId = 'snap-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
       snapContainer.snapshots.unshift({
@@ -10333,9 +11015,8 @@ function openNewAlbumModal() {
       if (info && info.albumTitle && info.albumTitle !== '-') {
         setLastEditedAlbumContext(info.albumTitle, info.detail || actionType);
       }
-      const snapId = (actionType !== 'restore_snapshot')
-        ? captureTimeSnapshot(info.detail || actionType)
-        : null;
+      // บันทึกจุดย้อนเวลาเฉพาะกรณีที่ส่ง snapshotId มาจากเหตุการณ์ลบ/ย้ายอัลบั้ม เพื่อลดขนาด workdrive_state
+      const snapId = info.snapshotId || null;
       const container = getSystemLogContainer();
       const entry = {
         id: 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
@@ -10389,9 +11070,11 @@ function openNewAlbumModal() {
 
     function switchAdminModalTab(tab) {
       const statusPanel = document.getElementById('admin-panel-status');
+      const reqPanel = document.getElementById('admin-panel-requests');
       const trashPanel = document.getElementById('admin-panel-trash');
       const logsPanel = document.getElementById('admin-panel-logs');
       const tabStatus = document.getElementById('admin-tab-status');
+      const tabRequests = document.getElementById('admin-tab-requests');
       const tabTrash = document.getElementById('admin-tab-trash');
       const tabLogs = document.getElementById('admin-tab-logs');
 
@@ -10399,13 +11082,19 @@ function openNewAlbumModal() {
       const inactiveCls = 'py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center justify-center gap-1.5';
 
       statusPanel.classList.add('hidden');
+      if (reqPanel) reqPanel.classList.add('hidden');
       if (trashPanel) trashPanel.classList.add('hidden');
       logsPanel.classList.add('hidden');
       tabStatus.className = inactiveCls;
+      if (tabRequests) tabRequests.className = inactiveCls;
       if (tabTrash) tabTrash.className = inactiveCls;
       tabLogs.className = inactiveCls;
 
-      if (tab === 'trash' && trashPanel) {
+      if (tab === 'requests' && reqPanel) {
+        reqPanel.classList.remove('hidden');
+        if (tabRequests) tabRequests.className = activeCls;
+        renderAdminDeleteRequestsList();
+      } else if (tab === 'trash' && trashPanel) {
         trashPanel.classList.remove('hidden');
         if (tabTrash) tabTrash.className = activeCls;
         renderAdminTrashList();
@@ -10419,6 +11108,194 @@ function openNewAlbumModal() {
         renderAdminAlbumStatusList();
       }
       lucide.createIcons();
+    }
+
+    function renderAdminDeleteRequestsList() {
+      if (!isAdminUser()) return;
+      updateDeleteRequestsBadge();
+      const listEl = document.getElementById('admin-requests-list');
+      const pendingCountEl = document.getElementById('admin-req-pending-count');
+      if (!listEl) return;
+
+      const allReqs = getAllDeleteRequests();
+      const pendingReqs = allReqs.filter(r => r.status === 'pending');
+      const resolvedReqs = allReqs.filter(r => r.status !== 'pending');
+
+      if (pendingCountEl) {
+        pendingCountEl.textContent = pendingReqs.length > 0
+          ? `รออนุมัติ ${pendingReqs.length} รายการ`
+          : 'ไม่มีคำขอค้าง';
+      }
+
+      if (allReqs.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 text-slate-400">
+            <i data-lucide="shield-check" class="w-8 h-8 mx-auto mb-2 opacity-60 text-emerald-500"></i>
+            <p class="text-xs font-medium">ยังไม่มีคำขออนุมัติลบอัลบั้มหรือโฟลเดอร์จากทีม</p>
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      const renderCard = (req) => {
+        const isPending = req.status === 'pending';
+        const isApproved = req.status === 'approved';
+        const isCancelled = req.status === 'cancelled';
+        const statusBadge = isPending
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">รออนุมัติ</span>'
+          : (isApproved
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">อนุมัติและลบแล้ว</span>'
+              : (isCancelled
+                  ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold">ผู้ขอยกเลิกคำขอแล้ว</span>'
+                  : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold">ไม่อนุมัติ (คงข้อมูลไว้)</span>'));
+
+        return `
+          <div class="p-3.5 rounded-xl border ${isPending ? 'bg-amber-50/45 border-amber-300 shadow-2xs' : 'bg-white border-slate-200/80 opacity-85'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadge}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtml(getDeleteTypeLabelThai(req.type))}</span>
+                <span class="text-[11px] text-slate-400 font-mono">${escapeHtml(req.requestedAtThai || '-')}</span>
+              </div>
+              <p class="text-xs font-bold text-slate-900 break-words">${escapeHtml(req.targetTitle || '-')}</p>
+              <p class="text-[11px] text-slate-600">
+                ขอโดย: <strong>${escapeHtml(req.requestedBy || '-')}</strong> (${escapeHtml(req.requestedDept || '-')}) •
+                จำนวน <strong>${req.albumCount || 0}</strong> อัลบั้ม (<strong>${req.photoCount || 0}</strong> รูป)
+              </p>
+              ${req.reason ? `<p class="text-[11px] text-amber-900 bg-amber-100/60 px-2.5 py-1 rounded-lg inline-block"><strong>เหตุผล:</strong> ${escapeHtml(req.reason)}</p>` : ''}
+              ${!isPending && req.resolvedBy ? `<p class="text-[10px] text-slate-400">ดำเนินการโดย ${escapeHtml(req.resolvedBy)} เมื่อ ${escapeHtml(req.resolvedAtThai || '-')}</p>` : ''}
+            </div>
+
+            ${isPending ? `
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="rejectDeleteRequest('${escapeHtml(req.id)}')"
+                  class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer transition">
+                  <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                  <span>ไม่อนุมัติ</span>
+                </button>
+                <button type="button" onclick="approveDeleteRequest('${escapeHtml(req.id)}')"
+                  class="px-3.5 py-2 rounded-xl bg-[#EB2D2D] hover:bg-[#C8141B] text-white text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer transition">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                  <span>อนุมัติและลบ</span>
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      };
+
+      let html = '';
+      if (pendingReqs.length > 0) {
+        html += `<p class="text-[11px] font-bold text-[#EB2D2D] px-1">คำขอที่รออนุมัติ (${pendingReqs.length})</p>` + pendingReqs.map(renderCard).join('');
+      }
+      if (resolvedReqs.length > 0) {
+        html += `<p class="text-[11px] font-bold text-slate-400 px-1 pt-2">ประวัติคำขอที่ดำเนินการแล้ว (${resolvedReqs.length})</p>` + resolvedReqs.map(renderCard).join('');
+      }
+      listEl.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    async function approveDeleteRequest(reqId) {
+      if (!isAdminUser()) {
+        alert('เฉพาะแอดมิน (sarunchana.h) เท่านั้นที่สามารถอนุมัติคำขอลบได้ครับ');
+        return;
+      }
+      const container = getDeleteRequestsContainer();
+      const req = container.requests.find(r => r && r.id === reqId);
+      if (!req || req.status !== 'pending') {
+        alert('ไม่พบคำขอนี้หรือคำขอถูกดำเนินการไปแล้ว');
+        renderAdminDeleteRequestsList();
+        return;
+      }
+
+      const ok = confirm(
+        `ยืนยันอนุมัติและลบรายการนี้?
+
+` +
+        `• ประเภท: ${getDeleteTypeLabelThai(req.type)}
+` +
+        `• รายการ: ${req.targetTitle}
+` +
+        `• ผู้ส่งคำขอ: ${req.requestedBy} (${req.requestedDept})
+` +
+        (req.reason ? `• เหตุผล: ${req.reason}
+` : '') +
+        `
+รูปภาพจะถูกย้ายไปเก็บในถังขยะ (สามารถกู้คืนได้ก่อนล้างถังขยะถาวร)`
+      );
+      if (!ok) return;
+
+      await performDirectDeletion(req.type, req.targetId, req.navSnapshot || { ...navPath }, {
+        requestedBy: req.requestedBy,
+        reason: req.reason,
+        skipSave: true
+      });
+
+      const nowMs = Date.now();
+      req.status = 'approved';
+      req.resolvedBy = currentUser ? currentUser.name : 'sarunchana.h';
+      req.resolvedAtThai = getThaiNowFormatted();
+      req.resolvedAtMs = nowMs;
+      req.updatedAtMs = nowMs;
+
+      saveAlbums();
+      updateTrashCountBadge();
+      updateDeleteRequestsBadge();
+      renderAdminDeleteRequestsList();
+      renderAdminAlbumStatusList();
+      renderAdminLogsList();
+      renderCurrentView();
+      alert(`อนุมัติและลบ "${req.targetTitle}" เรียบร้อยแล้วครับ`);
+    }
+
+    function rejectDeleteRequest(reqId) {
+      if (!isAdminUser()) {
+        alert('เฉพาะแอดมิน (sarunchana.h) เท่านั้นที่สามารถปฏิเสธคำขอลบได้ครับ');
+        return;
+      }
+      const container = getDeleteRequestsContainer();
+      const req = container.requests.find(r => r && r.id === reqId);
+      if (!req || req.status !== 'pending') {
+        renderAdminDeleteRequestsList();
+        return;
+      }
+
+      const ok = confirm(`ยืนยันไม่อนุมัติคำขอลบ "${req.targetTitle}" ของ ${req.requestedBy}?
+(ข้อมูลอัลบั้มและรูปภาพจะยังคงอยู่ครบตามเดิม)`);
+      if (!ok) return;
+
+      const nowMs = Date.now();
+      req.status = 'rejected';
+      req.resolvedBy = currentUser ? currentUser.name : 'sarunchana.h';
+      req.resolvedAtThai = getThaiNowFormatted();
+      req.resolvedAtMs = nowMs;
+      req.updatedAtMs = nowMs;
+
+      recordActivityLog('reject_delete', {
+        albumTitle: req.targetTitle,
+        photoCount: req.photoCount || 0,
+        detail: `แอดมิน ${req.resolvedBy} ไม่อนุมัติคำขอลบ "${req.targetTitle}" ของ ${req.requestedBy}`
+      });
+
+      saveAlbums();
+      updateDeleteRequestsBadge();
+      renderAdminDeleteRequestsList();
+      renderAdminLogsList();
+    }
+
+    function clearResolvedDeleteRequests() {
+      if (!isAdminUser()) return;
+      const container = getDeleteRequestsContainer();
+      const resolvedCnt = container.requests.filter(r => r && r.status !== 'pending').length;
+      if (resolvedCnt === 0) {
+        alert('ไม่มีประวัติคำขอที่ดำเนินการแล้วให้ล้างครับ');
+        return;
+      }
+      if (!confirm(`ต้องการล้างประวัติคำขอที่ดำเนินการแล้ว ${resolvedCnt} รายการใช่หรือไม่? (คำขอที่รออนุมัติจะไม่ถูกลบ)`)) return;
+      container.requests = container.requests.filter(r => r && r.status === 'pending');
+      saveAlbums();
+      updateDeleteRequestsBadge();
+      renderAdminDeleteRequestsList();
     }
 
     function getDeletedTrashItems() {
@@ -10802,11 +11679,14 @@ function openNewAlbumModal() {
       }
       document.getElementById('admin-logs-modal').classList.remove('hidden');
       updateTrashCountBadge();
+      updateDeleteRequestsBadge();
       switchAdminModalTab(defaultTab);
       if (isCloudConnected && navigator.onLine) {
         await syncFromCloud(false, false);
         updateTrashCountBadge();
+        updateDeleteRequestsBadge();
         renderAdminAlbumStatusList();
+        renderAdminDeleteRequestsList();
         renderAdminTrashList();
         renderAdminLogsList();
       }
@@ -10879,7 +11759,10 @@ function openNewAlbumModal() {
         export_gdrive: { label: 'บันทึกลง Google Drive', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: 'cloud-upload' },
         export_nas: { label: 'บันทึกลง NAS (เดิม)', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: 'server' },
         restore_snapshot: { label: 'Reset ย้อนเวลา', cls: 'bg-amber-50 text-amber-800 border-amber-300', icon: 'history' },
-        empty_trash: { label: 'ล้างถังขยะถาวร', cls: 'bg-red-100 text-red-800 border-red-300', icon: 'flame' }
+        empty_trash: { label: 'ล้างถังขยะถาวร', cls: 'bg-red-100 text-red-800 border-red-300', icon: 'flame' },
+        request_delete: { label: 'ส่งคำขออนุมัติลบ', cls: 'bg-amber-50 text-amber-800 border-amber-300', icon: 'send' },
+        reject_delete: { label: 'ไม่อนุมัติคำขอลบ', cls: 'bg-slate-100 text-slate-700 border-slate-300', icon: 'x-circle' },
+        cancel_delete_request: { label: 'ยกเลิกคำขอลบ', cls: 'bg-slate-100 text-slate-600 border-slate-200', icon: 'undo-2' }
       };
 
       listEl.innerHTML = filtered.map(log => {
@@ -10906,7 +11789,7 @@ function openNewAlbumModal() {
               <span class="inline-block px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] font-medium">
                 ${escapeHtml(log.thaiTimestamp || '-')}
               </span>
-              ${log.snapshotId ? `
+              ${(log.snapshotId && getSnapshotContainer().snapshots.some(s => s && s.id === log.snapshotId)) ? `
                 <button type="button" onclick="restoreToSnapshot('${log.snapshotId}')"
                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-300 text-[11px] font-semibold transition cursor-pointer"
                   title="ย้อนข้อมูลทั้งหมดกลับไปที่จุดเวลานี้">
@@ -11855,7 +12738,7 @@ function openNewAlbumModal() {
       </div>
       <div class="p-6 space-y-4">
         <div class="flex items-start gap-3.5">
-          <div class="w-11 h-11 rounded-2xl bg-red-50 text-[#EB2D2D] flex items-center justify-center shrink-0">
+          <div id="delete-modal-icon-box" class="w-11 h-11 rounded-2xl bg-red-50 text-[#EB2D2D] flex items-center justify-center shrink-0">
             <i data-lucide="alert-triangle" class="w-6 h-6"></i>
           </div>
           <div>
@@ -11864,6 +12747,12 @@ function openNewAlbumModal() {
               ข้อมูลและรูปภาพที่ถูกลบจะถูกนำออกจากระบบและพื้นที่ Cloud ทันที
             </p>
           </div>
+        </div>
+
+        <div id="delete-request-reason-wrap" class="hidden space-y-1.5">
+          <label for="delete-request-reason" class="block text-xs font-semibold text-slate-700">เหตุผลการขอลบ (ไม่บังคับ)</label>
+          <input id="delete-request-reason" type="text" placeholder="เช่น สร้างอัลบั้มวันที่ซ้ำ, ใส่ชื่อลูกค้าผิด..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-xs focus:border-amber-500 outline-none" />
         </div>
 
         <div class="pt-2 flex justify-end gap-2 border-t border-slate-100">
@@ -11903,11 +12792,17 @@ function openNewAlbumModal() {
 
       <div class="p-6 space-y-4 max-h-[84vh] overflow-y-auto text-xs">
         <!-- Main Admin View Switcher Tabs -->
-        <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200">
           <button id="admin-tab-status" type="button" onclick="switchAdminModalTab('status')"
             class="py-2 px-2.5 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs transition cursor-pointer flex items-center justify-center gap-1.5">
             <i data-lucide="folder-check" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
             <span class="truncate">สถานะโหลดอัลบั้ม</span>
+          </button>
+          <button id="admin-tab-requests" type="button" onclick="switchAdminModalTab('requests')"
+            class="py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center justify-center gap-1.5">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+            <span class="truncate">คำขออนุมัติลบ</span>
+            <span id="admin-tab-requests-pill" class="px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold">0</span>
           </button>
           <button id="admin-tab-trash" type="button" onclick="switchAdminModalTab('trash')"
             class="py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center justify-center gap-1.5">
@@ -11920,6 +12815,28 @@ function openNewAlbumModal() {
             <i data-lucide="history" class="w-3.5 h-3.5 text-[#EB2D2D] shrink-0"></i>
             <span class="truncate">ประวัติทีมทั้งหมด</span>
           </button>
+        </div>
+
+        <!-- ==================== TAB REQUESTS: DELETE APPROVAL QUEUE ==================== -->
+        <div id="admin-panel-requests" class="hidden space-y-4">
+          <div class="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5">
+              <p class="font-bold text-xs flex items-center gap-1.5">
+                <i data-lucide="shield-alert" class="w-4 h-4 text-[#EB2D2D]"></i>
+                <span>คำขออนุมัติลบอัลบั้ม / โฟลเดอร์จากพนักงาน</span>
+                <span id="admin-req-pending-count" class="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 text-[10px] font-bold">ไม่มีคำขอค้าง</span>
+              </p>
+              <p class="text-[11px] text-amber-800">พนักงานลบรูปเดี่ยวเองได้ แต่การลบทั้งอัลบั้มหรือทั้งโฟลเดอร์จะต้องรอแอดมิน (sarunchana.h) กดอนุมัติที่นี่ก่อน</p>
+            </div>
+            <button type="button" onclick="clearResolvedDeleteRequests()"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-amber-200 font-semibold text-xs cursor-pointer shrink-0 transition">
+              ล้างประวัติที่อนุมัติ/ปฏิเสธแล้ว
+            </button>
+          </div>
+
+          <div id="admin-requests-list" class="max-h-96 overflow-y-auto space-y-2.5 p-2.5 rounded-xl bg-[#F5F7FA] border border-slate-200/80">
+            <!-- Rendered dynamically -->
+          </div>
         </div>
 
         <!-- ==================== TAB 1: ALBUM DOWNLOAD STATUS CHECKER ==================== -->
@@ -12232,6 +13149,80 @@ function openNewAlbumModal() {
         <button type="button" onclick="saveCategoryAccessSettings()"
           class="px-5 py-2 rounded-xl text-xs font-semibold btn-cspm-primary cursor-pointer flex items-center gap-1.5">
           <i data-lucide="save" class="w-3.5 h-3.5"></i> บันทึกสิทธิ์และซิงก์ทั้งทีม
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EMPLOYEE MY DELETE REQUESTS ==================== -->
+  <div id="my-delete-requests-modal" onclick="if(event.target === this) closeMyDeleteRequestsModal()"
+    class="hidden fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-[#1B212C] text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="clipboard-list" class="w-5 h-5 text-amber-400"></i>
+          <div>
+            <h3 class="font-semibold text-sm">คำขออนุมัติลบที่ฉันส่งไว้</h3>
+            <p class="text-[11px] text-slate-400">เช็กสถานะการอนุมัติจากแอดมิน (sarunchana.h) หรือยกเลิกคำขอที่รออนุมัติ</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeMyDeleteRequestsModal()" class="text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] text-amber-800 font-medium">รออนุมัติ</p>
+              <p id="my-req-stat-pending" class="text-lg font-bold text-amber-950">0</p>
+            </div>
+            <i data-lucide="clock" class="w-5 h-5 text-amber-600"></i>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] text-emerald-700 font-medium">อนุมัติแล้ว</p>
+              <p id="my-req-stat-approved" class="text-lg font-bold text-emerald-900">0</p>
+            </div>
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] text-slate-600 font-medium">ไม่อนุมัติ / ยกเลิก</p>
+              <p id="my-req-stat-rejected" class="text-lg font-bold text-slate-800">0</p>
+            </div>
+            <i data-lucide="x-circle" class="w-5 h-5 text-slate-500"></i>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+          <div class="flex items-center gap-2">
+            <label for="my-req-status-filter" class="text-[11px] font-semibold text-slate-600">แสดงสถานะ:</label>
+            <select id="my-req-status-filter" onchange="renderMyDeleteRequestsList()"
+              class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:border-[#EB2D2D] outline-none">
+              <option value="ALL">ทั้งหมด</option>
+              <option value="pending">รออนุมัติ</option>
+              <option value="approved">อนุมัติและลบแล้ว</option>
+              <option value="rejected">ไม่อนุมัติ</option>
+              <option value="cancelled">ยกเลิกคำขอแล้ว</option>
+            </select>
+          </div>
+          <button id="my-req-refresh-btn" type="button" onclick="refreshMyDeleteRequests()"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 flex items-center gap-1.5 cursor-pointer transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-[#EB2D2D]"></i> รีเฟรชสถานะล่าสุด
+          </button>
+        </div>
+
+        <div id="my-requests-list" class="max-h-80 overflow-y-auto space-y-2.5 p-2.5 rounded-xl bg-[#F5F7FA] border border-slate-200/80">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+        <button type="button" onclick="closeMyDeleteRequestsModal()"
+          class="px-5 py-2 rounded-xl bg-[#1B212C] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+          ปิดหน้าต่าง
         </button>
       </div>
     </div>
