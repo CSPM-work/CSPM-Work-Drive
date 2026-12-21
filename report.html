@@ -66,6 +66,23 @@
       display: none;
     }
 
+    /* Repeating Document Header for FM-FS-17 on every printed page */
+    .fm17-print-repeat-table {
+      display: block;
+      width: 100%;
+    }
+    .fm17-print-repeat-table > thead,
+    .fm17-print-repeat-table > tbody,
+    .fm17-print-repeat-table > thead > tr,
+    .fm17-print-repeat-table > tbody > tr,
+    .fm17-print-repeat-table > thead > tr > td,
+    .fm17-print-repeat-table > tbody > tr > td {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: none;
+    }
+
     /* Official Black-Bordered Tables matching Form.docx */
     .iso-table {
       width: 100%;
@@ -330,7 +347,33 @@
       .form-textarea { display: none !important; }
       .print-mirror { display: block !important; }
       .photo-frame { border: none !important; }
-      tr { break-inside: avoid; page-break-inside: avoid; }
+      .fm17-print-repeat-table {
+        display: table !important;
+        width: 100% !important;
+        border-collapse: collapse !important;
+      }
+      .fm17-print-repeat-table > thead {
+        display: table-header-group !important;
+      }
+      .fm17-print-repeat-table > tbody {
+        display: table-row-group !important;
+      }
+      .fm17-print-repeat-table > thead > tr,
+      .fm17-print-repeat-table > tbody > tr {
+        display: table-row !important;
+      }
+      .fm17-print-repeat-table > thead > tr > td,
+      .fm17-print-repeat-table > tbody > tr > td {
+        display: table-cell !important;
+        padding: 0 !important;
+        border: none !important;
+      }
+      .print-page-wrapper > tbody > tr,
+      .fm17-print-repeat-table > tbody > tr {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+      .iso-table tr { break-inside: avoid; page-break-inside: avoid; }
       .fm18-check-label { cursor: default !important; }
       .fm18-sig-input { border-bottom: none !important; padding: 0 !important; }
       .fm18-sig-input::placeholder { color: transparent !important; }
@@ -463,8 +506,9 @@
       <tbody><tr><td>
     <!-- ==================== FORM 1: FM-FS-17 SUMMARY REPORT ==================== -->
     <div id="sheet-fm17" class="a4-sheet">
-
-      <!-- HEADER TABLE (4 rows x 4 cols matching Form.docx) -->
+      <table class="fm17-print-repeat-table">
+        <thead><tr><td>
+      <!-- HEADER TABLE (4 rows x 4 cols matching Form.docx - repeats on every page) -->
       <table class="iso-table mb-3">
         <colgroup>
           <col style="width: 22%;">
@@ -495,7 +539,7 @@
           <td class="text-[12pt]">
             <div class="flex items-center gap-1">
               <span class="shrink-0">แก้ไขครั้งที่ :</span>
-              <input id="hdr-rev" type="text" value="00" oninput="saveDraft()" class="form-inline-input text-[12pt]" />
+              <input id="hdr-rev" type="text" value="01" oninput="saveDraft()" class="form-inline-input text-[12pt]" />
             </div>
           </td>
           <td class="text-[12pt]">
@@ -509,13 +553,15 @@
           <td colspan="2" class="text-[12pt]">
             <div class="flex items-center gap-1">
               <span class="shrink-0">วันที่บังคับใช้ :</span>
-              <input id="hdr-effdate" type="text" value="01/02/67" oninput="saveDraft()" class="form-inline-input text-[12pt]" />
+              <input id="hdr-effdate" type="text" value="04/01/70" oninput="saveDraft()" class="form-inline-input text-[12pt]" />
             </div>
           </td>
         </tr>
       </table>
 
-      <!-- TABLE 0: CUSTOMER & JOB INFO (4 rows x 3 cols matching Form.docx) -->
+        </td></tr></thead>
+        <tbody><tr><td>
+      <!-- TABLE 0: CUSTOMER & JOB INFO (5 rows x 3 cols matching FM-FS-17 Rev.01) -->
       <table class="iso-table mb-3">
         <colgroup>
           <col style="width: 34%;">
@@ -553,12 +599,18 @@
           </td>
           <td>
             <div class="flex items-center gap-1.5">
-              <span class="font-bold shrink-0">รุ่น/ขนาด :</span>
-              <input id="f-model" type="text" placeholder="ระบุรุ่น/ขนาด" oninput="syncCommonField('model', this.value)" class="form-inline-input" />
+              <span class="font-bold shrink-0">รุ่น :</span>
+              <input id="f-model" type="text" placeholder="ระบุรุ่น" oninput="syncCommonField('model', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
         <tr>
+          <td>
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold shrink-0">ขนาด :</span>
+              <input id="f-size" type="text" placeholder="ระบุขนาด" oninput="saveDraft()" class="form-inline-input" />
+            </div>
+          </td>
           <td>
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">ประเภทงาน :</span>
@@ -567,16 +619,25 @@
           </td>
           <td>
             <div class="flex items-center gap-1.5">
-              <span class="shrink-0">เลขงาน :</span>
+              <span class="font-bold shrink-0">หมายเลขโครงการ :</span>
+              <input id="f-projectno" type="text" placeholder="ระบุหมายเลขโครงการ" oninput="syncCommonField('projectno', this.value)" class="form-inline-input" />
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold shrink-0">เลขที่ใบสั่งงาน :</span>
               <input id="f-jobno" type="text" placeholder="เช่น JOB-2026-XXX" oninput="syncCommonField('jobno', this.value)" class="form-inline-input" />
             </div>
           </td>
           <td>
             <div class="flex items-center gap-1.5">
-              <span class="shrink-0">วันที่ปฏิบัติงาน :</span>
+              <span class="font-bold shrink-0">วันที่ปฏิบัติงาน :</span>
               <input id="f-date" type="text" placeholder="เช่น 30/11/2569" oninput="syncCommonField('date', this.value)" class="form-inline-input" />
             </div>
           </td>
+          <td></td>
         </tr>
       </table>
 
@@ -631,6 +692,8 @@
         <tbody id="photos-table-body">
           <!-- Rendered dynamically as 2-column rows -->
         </tbody>
+      </table>
+        </td></tr></tbody>
       </table>
 
     </div>
@@ -700,7 +763,7 @@
           <td colspan="3">
             <div class="flex items-center gap-1.5">
               <span class="font-bold shrink-0">หมายเลขโครงการ :</span>
-              <input id="c-projectno" type="text" placeholder="ระบุหมายเลขโครงการ" oninput="saveDraft()" class="form-inline-input" />
+              <input id="c-projectno" type="text" placeholder="ระบุหมายเลขโครงการ" oninput="syncCommonField('projectno', this.value)" class="form-inline-input" />
             </div>
           </td>
         </tr>
@@ -1207,8 +1270,8 @@
 
     const FIELD_IDS = [
       'hdr-docno', 'hdr-rev', 'hdr-page', 'hdr-effdate',
-      'f-customer', 'f-location', 'f-system', 'f-product', 'f-model',
-      'f-jobtype', 'f-jobno', 'f-date', 'f-summary', 'f-recommend',
+      'f-customer', 'f-location', 'f-system', 'f-product', 'f-model', 'f-size',
+      'f-jobtype', 'f-projectno', 'f-jobno', 'f-date', 'f-summary', 'f-recommend',
       'c-hdr-docno', 'c-hdr-rev', 'c-hdr-page', 'c-hdr-effdate',
       'c-projectno', 'c-customer', 'c-location', 'c-system', 'c-product', 'c-model',
       'c-date', 'c-jobno', 'c-issue-detail',
@@ -1223,6 +1286,7 @@
       system:   ['f-system', 'c-system'],
       product:  ['f-product', 'c-product'],
       model:    ['f-model', 'c-model'],
+      projectno:['f-projectno', 'c-projectno'],
       jobno:    ['f-jobno', 'c-jobno'],
       date:     ['f-date', 'c-date', 's-date']
     };
@@ -1269,6 +1333,9 @@
         }
         document.title = 'FM-FS-18 เอกสารรับรองการติดตั้งสินค้า - CSPM WorkDrive';
       } else if (activeFormMode === 'sp07') {
+        if (sp07PhotosS2.length === 0 && sp07PhotosS3.length === 0 && reportPhotos.length > 0) {
+          sp07PhotosS2 = reportPhotos.map(p => ({ ...p }));
+        }
         if (s07) s07.classList.remove('hidden');
         if (b07) b07.className = 'px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition';
         if (titleEl) titleEl.textContent = 'F-SP-07-02 แบบฟอร์มการตรวจสอบความปลอดภัย';
@@ -1652,6 +1719,9 @@
       setVal('c-jobno', info.note || '');
       setVal('c-date', info.thaiDate || '');
       setVal('c-reporter-date', info.thaiDate || '');
+      // F-SP-07-02
+      setVal('s-area', loc || info.customer);
+      setVal('s-date', info.thaiDate || '');
       autoFitAllFields();
       saveDraft();
     }
@@ -2282,7 +2352,7 @@
         ws.getCell('E2').font = baseFont;
         ws.getCell('E2').alignment = { vertical: 'middle', shrinkToFit: true };
 
-        ws.getCell('E3').value = `แก้ไขครั้งที่ : ${val(isFm18 ? 'c-hdr-rev' : 'hdr-rev') || '00'}`;
+        ws.getCell('E3').value = `แก้ไขครั้งที่ : ${val(isFm18 ? 'c-hdr-rev' : 'hdr-rev') || (isFm18 ? '00' : '01')}`;
         ws.getCell('E3').font = baseFont;
         ws.getCell('E3').alignment = { vertical: 'middle', shrinkToFit: true };
 
@@ -2290,7 +2360,7 @@
         ws.getCell('F3').font = baseFont;
         ws.getCell('F3').alignment = { vertical: 'middle', shrinkToFit: true };
 
-        ws.getCell('E4').value = `วันที่บังคับใช้ : ${val(isFm18 ? 'c-hdr-effdate' : 'hdr-effdate') || (isFm18 ? '04/01/70' : '01/02/67')}`;
+        ws.getCell('E4').value = `วันที่บังคับใช้ : ${val(isFm18 ? 'c-hdr-effdate' : 'hdr-effdate') || '04/01/70'}`;
         ws.getCell('E4').font = baseFont;
         ws.getCell('E4').alignment = { vertical: 'middle', shrinkToFit: true };
 
@@ -2384,66 +2454,69 @@
           applyRangeBorder(16, 1, 16, 6);
           curRow = 17;
         } else {
-          // ===== FM-FS-17 TABLE 0: CUSTOMER & JOB INFO (Rows 6..9) =====
+          // ===== FM-FS-17 TABLE 0: CUSTOMER & JOB INFO (Rows 6..10) =====
           ws.mergeCells('A6:F6');
           ws.mergeCells('A7:F7');
           ws.mergeCells('A8:B8'); ws.mergeCells('C8:D8'); ws.mergeCells('E8:F8');
           ws.mergeCells('A9:B9'); ws.mergeCells('C9:D9'); ws.mergeCells('E9:F9');
+          ws.mergeCells('A10:B10'); ws.mergeCells('C10:D10'); ws.mergeCells('E10:F10');
 
-          [6, 7, 8, 9].forEach(r => { ws.getRow(r).height = 24; });
+          [6, 7, 8, 9, 10].forEach(r => { ws.getRow(r).height = 24; });
 
           setRichLabelVal('A6', 'ชื่อลูกค้า : ', val('f-customer'), true);
           setRichLabelVal('A7', 'สถานที่ : ', val('f-location'), true);
           setRichLabelVal('A8', 'ระบบ : ', val('f-system'), true);
           setRichLabelVal('C8', 'ผลิตภัณฑ์ : ', val('f-product'), true);
-          setRichLabelVal('E8', 'รุ่น/ขนาด : ', val('f-model'), true);
-          setRichLabelVal('A9', 'ประเภทงาน : ', val('f-jobtype'), true);
-          setRichLabelVal('C9', 'เลขงาน : ', val('f-jobno'), false);
-          setRichLabelVal('E9', 'วันที่ปฏิบัติงาน : ', val('f-date'), false);
-          applyRangeBorder(6, 1, 9, 6);
+          setRichLabelVal('E8', 'รุ่น : ', val('f-model'), true);
+          setRichLabelVal('A9', 'ขนาด : ', val('f-size'), true);
+          setRichLabelVal('C9', 'ประเภทงาน : ', val('f-jobtype'), true);
+          setRichLabelVal('E9', 'หมายเลขโครงการ : ', val('f-projectno'), true);
+          setRichLabelVal('A10', 'เลขที่ใบสั่งงาน : ', val('f-jobno'), true);
+          setRichLabelVal('C10', 'วันที่ปฏิบัติงาน : ', val('f-date'), true);
+          applyRangeBorder(6, 1, 10, 6);
 
-          ws.getRow(10).height = 8;
+          ws.getRow(11).height = 8;
 
-          // ===== FM-FS-17 TABLE 1: SUMMARY (Row 11) =====
-          ws.mergeCells('A11:F11');
+          // ===== FM-FS-17 TABLE 1: SUMMARY (Row 12) =====
+          ws.mergeCells('A12:F12');
           const summaryText = val('f-summary');
           const summaryLines = Math.max(3, (summaryText.split('\n').length) + Math.ceil(summaryText.length / 85));
-          ws.getRow(11).height = Math.max(66, summaryLines * 20);
-          ws.getCell('A11').value = {
+          ws.getRow(12).height = Math.max(66, summaryLines * 20);
+          ws.getCell('A12').value = {
             richText: [
               { font: boldFont, text: 'สรุปผลการตรวจสอบ :\n' },
               { font: baseFont, text: summaryText }
             ]
           };
-          ws.getCell('A11').alignment = { vertical: 'top', wrapText: true };
-          applyRangeBorder(11, 1, 11, 6);
+          ws.getCell('A12').alignment = { vertical: 'top', wrapText: true };
+          applyRangeBorder(12, 1, 12, 6);
 
-          ws.getRow(12).height = 8;
+          ws.getRow(13).height = 8;
 
-          // ===== FM-FS-17 TABLE 2: RECOMMENDATIONS (Row 13) =====
-          ws.mergeCells('A13:F13');
+          // ===== FM-FS-17 TABLE 2: RECOMMENDATIONS (Row 14) =====
+          ws.mergeCells('A14:F14');
           const recText = val('f-recommend');
           const recLines = Math.max(3, (recText.split('\n').length) + Math.ceil(recText.length / 85));
-          ws.getRow(13).height = Math.max(66, recLines * 20);
-          ws.getCell('A13').value = {
+          ws.getRow(14).height = Math.max(66, recLines * 20);
+          ws.getCell('A14').value = {
             richText: [
               { font: boldFont, text: 'คำแนะนำเพิ่มเติมหรือข้อเสนอแนะในการปรับปรุงระบบให้มีประสิทธิภาพและเสถียรภาพมากขึ้น (ถ้ามี) :\n' },
               { font: baseFont, text: recText }
             ]
           };
-          ws.getCell('A13').alignment = { vertical: 'top', wrapText: true };
-          applyRangeBorder(13, 1, 13, 6);
+          ws.getCell('A14').alignment = { vertical: 'top', wrapText: true };
+          applyRangeBorder(14, 1, 14, 6);
 
-          ws.getRow(14).height = 8;
+          ws.getRow(15).height = 8;
 
-          // ===== FM-FS-17 TABLE 3: PHOTOS HEADER (Row 15) =====
-          ws.mergeCells('A15:F15');
-          ws.getRow(15).height = 24;
-          ws.getCell('A15').value = 'รูปภาพประกอบการปฏิบัติงาน';
-          ws.getCell('A15').font = boldFont;
-          ws.getCell('A15').alignment = { vertical: 'middle' };
-          applyRangeBorder(15, 1, 15, 6);
-          curRow = 16;
+          // ===== FM-FS-17 TABLE 3: PHOTOS HEADER (Row 16) =====
+          ws.mergeCells('A16:F16');
+          ws.getRow(16).height = 24;
+          ws.getCell('A16').value = 'รูปภาพประกอบการปฏิบัติงาน';
+          ws.getCell('A16').font = boldFont;
+          ws.getCell('A16').alignment = { vertical: 'middle' };
+          applyRangeBorder(16, 1, 16, 6);
+          curRow = 17;
         }
 
         // Calculate used vertical height (pt) on Page 1 so manual Page Breaks match A4 PDF cleanly
@@ -2486,7 +2559,7 @@
             // If adding this photo pair would overflow the current A4 page, insert a clean manual Page Break
             if (i > 0 && (pageUsedPt + PAIR_H > MAX_PAGE_PT)) {
               ws.getRow(curRow - 1).addPageBreak();
-              pageUsedPt = 0;
+              pageUsedPt = isFm18 ? 0 : 98; // FM-FS-17 repeats Rows 1:5 (~98pt) on every page
               insertContinuationPhotoHeader();
             }
 
@@ -2562,6 +2635,9 @@
         // Lock Print Area strictly to Columns A:F (eliminates extra blank Column G in Page Break Preview)
         const lastPrintedRow = Math.max(1, curRow - 1);
         ws.pageSetup.printArea = `A1:F${lastPrintedRow}`;
+        if (!isFm18) {
+          ws.pageSetup.printTitlesRow = '1:5';
+        }
 
         const buffer = await wb.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2842,7 +2918,7 @@
       if (!confirm('ต้องการล้างข้อมูลและรูปภาพในแบบฟอร์มหน้านี้เพื่อเริ่มรายงานใหม่ใช่หรือไม่?')) return;
       localStorage.removeItem(DRAFT_KEY);
       [
-        'f-customer', 'f-location', 'f-system', 'f-product', 'f-model', 'f-jobtype', 'f-jobno', 'f-date', 'f-summary', 'f-recommend',
+        'f-customer', 'f-location', 'f-system', 'f-product', 'f-model', 'f-size', 'f-jobtype', 'f-projectno', 'f-jobno', 'f-date', 'f-summary', 'f-recommend',
         'c-projectno', 'c-customer', 'c-location', 'c-system', 'c-product', 'c-model', 'c-date', 'c-jobno', 'c-issue-detail',
         'c-reporter-name', 'c-reporter-date', 'c-inspector-name', 'c-inspector-date',
         's-round', 's-defectno', 's-date', 's-area', 's-workarea', 's-owner', 's-inspector',
@@ -2881,7 +2957,7 @@
       if (miniStatus) miniStatus.textContent = 'กำลังดึงข้อมูลอัลบั้มจาก WorkDrive...';
 
       const formParam = params.get('form');
-      if (formParam === 'fm18' || formParam === 'fm17') {
+      if (formParam === 'fm18' || formParam === 'fm17' || formParam === 'sp07') {
         switchFormMode(formParam, true);
       }
 
@@ -2908,7 +2984,7 @@
         const phMap = new Map((targetAlb.photos || []).map(p => [p.id, p]));
         const matched = requestedIds.map(id => phMap.get(id)).filter(p => p && p.dataUrl);
         if (matched.length > 0) {
-          reportPhotos = matched.map(ph => ({
+          const mapped = matched.map(ph => ({
             uid: 'rp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             origDataUrl: ph.dataUrl,
             dataUrl: ph.dataUrl,
@@ -2916,7 +2992,10 @@
             thaiDate: targetAlb.thaiDate || '',
             takenBy: ph.takenBy || ''
           }));
+          reportPhotos = mapped;
+          sp07PhotosS2 = mapped.map(p => ({ ...p }));
           renderReportPhotos();
+          renderSp07Photos();
           saveDraft();
         }
       } else {
