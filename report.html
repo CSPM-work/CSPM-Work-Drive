@@ -2917,6 +2917,9 @@
         if (!raw) return;
         const d = JSON.parse(raw);
         if (d.fields) {
+          // Auto-migrate old FM-FS-17 Rev.00 header values saved in localStorage to Rev.01 (04/01/70)
+          if (d.fields['hdr-rev'] === '00') d.fields['hdr-rev'] = '01';
+          if (d.fields['hdr-effdate'] === '01/02/67') d.fields['hdr-effdate'] = '04/01/70';
           FIELD_IDS.forEach(id => {
             const el = document.getElementById(id);
             if (el && d.fields[id] !== undefined) el.value = d.fields[id];
