@@ -1052,17 +1052,17 @@
                 <i data-lucide="gauge" class="w-3.5 h-3.5 text-[#EB2D2D]"></i> โหมดขนาดรูป:
               </span>
               <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200/90">
-                <button id="btn-upload-mode-normal" type="button" onclick="setUploadQualityMode('normal')"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#1B212C] text-white shadow-2xs transition cursor-pointer">
-                  ขนาดปกติ (1200px)
-                </button>
                 <button id="btn-upload-mode-line" type="button" onclick="setUploadQualityMode('line')"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer flex items-center gap-1">
-                  <i data-lucide="zap" class="w-3 h-3 text-emerald-600"></i> เล็กเท่า LINE (960px • เร็ว)
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white shadow-2xs transition cursor-pointer flex items-center gap-1">
+                  <i data-lucide="zap" class="w-3 h-3"></i> เล็กเท่า LINE (960px • เร็ว)
+                </button>
+                <button id="btn-upload-mode-normal" type="button" onclick="setUploadQualityMode('normal')"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                  ขนาดปกติ (1200px)
                 </button>
               </div>
             </div>
-            <span id="upload-mode-desc" class="text-slate-400">ขนาดปกติ: กว้างไม่เกิน 1200px คุณภาพ 72% (~150–250 KB/รูป) • ส่งพร้อมกันทีละ 3 รูป</span>
+            <span id="upload-mode-desc" class="text-slate-400">ขนาดเล็กเท่า LINE: กว้างไม่เกิน 960px คุณภาพ 65% (~70–120 KB/รูป) • ส่งพร้อมกันทีละ 4 รูป (เหมาะกับเน็ตมือถือ)</span>
           </div>
         </div>
 
@@ -2201,6 +2201,9 @@ function setupRealtimeWorkdrive() {
           stats = ` • ข้อมูลทีม ${mb} • ดึงใช้เวลา ${(lastSyncStats.ms / 1000).toFixed(1)} วินาที` + (lastSyncStats.kb >= 2000 ? ' (ข้อมูลใหญ่ ซิงก์อาจช้า)' : '');
         }
         updateCloudBannerUI('เชื่อมต่อ Cloud สำเร็จ (แชร์ทั้งทีม)', 'ซิงก์ล่าสุดเมื่อ ' + (last || '-') + stats, 'bg-emerald-500');
+      }
+      if (currentUser && typeof updateUploaderAndAdminCloudPanels === 'function') {
+        updateUploaderAndAdminCloudPanels();
       }
     }
     setInterval(() => { if (isSyncingCloud) refreshSyncStatus(); }, 1000);
@@ -3445,13 +3448,15 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     }
 
     function updateUploaderAndAdminCloudPanels() {
+      const isOnlineNow = navigator.onLine;
       // 1) Uploader Cloud status card inside Album Detail View
       const albPanel = document.getElementById('album-upload-cloud-status');
       if (albPanel && activeAlbumId) {
         const alb = albums.find(a => a && a.id === activeAlbumId);
-        if (alb && alb.photos && alb.photos.length > 0) {
+        const isSyncingHere = !!(activeCloudSyncStatus && isSyncingCloud);
+        const hasPhotos = !!(alb && alb.photos && alb.photos.length > 0);
+        if (alb && (hasPhotos || isSyncingHere || pendingSync)) {
           const sum = getAlbumCloudUploadSummary(alb);
-          const isSyncingHere = !!(activeCloudSyncStatus && isSyncingCloud);
           albPanel.classList.remove('hidden');
 
           if (isSyncingHere) {
@@ -3474,11 +3479,11 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
                 <span>ขึ้น Cloud แล้ว ${sum.onCloud}/${sum.total} รูป • รอส่ง ${sum.localOnly} รูป</span>
               </div>
             `;
-          } else if (sum.localOnly > 0 || pendingSync) {
+          } else if (sum.localOnly > 0) {
             const pendingBytes = (alb.photos || [])
               .filter(p => isInlinePhoto(p) || (p && p.pendingUpload === true))
               .reduce((acc, p) => acc + Number(p.sizeBytes || 180000), 0);
-            const estSec = estimateEtaSecondsForPending(Math.max(1, sum.localOnly), pendingBytes);
+            const estSec = estimateEtaSecondsForPending(sum.localOnly, pendingBytes);
             const etaText = formatEtaThai(estSec);
             albPanel.className = 'mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs';
             albPanel.innerHTML = `
@@ -3488,7 +3493,9 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
                   <span>ยังมีรูปในเครื่องนี้ที่ยังไม่ขึ้น Cloud (${sum.localOnly} จาก ${sum.total} รูป) — เครื่องอื่นยังไม่เห็นรูปที่ค้าง</span>
                 </p>
                 <p class="text-[11px] text-amber-900">
-                  คาดว่าจะอัปโหลดขึ้น Cloud เสร็จ: <strong>${escapeHtml(etaText)}</strong> • ขึ้น Cloud แล้ว ${sum.onCloud}/${sum.total} รูป
+                  ${isOnlineNow
+                    ? `คาดว่าจะอัปโหลดขึ้น Cloud เสร็จ: <strong>${escapeHtml(etaText)}</strong> • ขึ้น Cloud แล้ว ${sum.onCloud}/${sum.total} รูป`
+                    : `ตอนนี้ออฟไลน์ — ระบบจะส่งรูปที่ค้างขึ้น Cloud อัตโนมัติเมื่อกลับมาออนไลน์ • ขึ้น Cloud แล้ว ${sum.onCloud}/${sum.total} รูป`}
                 </p>
               </div>
               <button type="button" onclick="syncFromCloud(false, false)"
@@ -3496,8 +3503,29 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
                 ส่งขึ้น Cloud ทันที
               </button>
             `;
+          } else if (pendingSync) {
+            albPanel.className = 'mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs';
+            albPanel.innerHTML = `
+              <div class="space-y-0.5 min-w-0">
+                <p class="font-bold flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                  <span>${hasPhotos
+                    ? `รูปภาพขึ้น Cloud ครบแล้ว (${sum.total}/${sum.total} รูป) แต่ยังมีข้อมูลอัลบั้มรอซิงก์ขึ้นทีม`
+                    : 'มีข้อมูลอัลบั้มหรือการแก้ไขในเครื่องนี้ที่รอซิงก์ขึ้นทีม'}</span>
+                </p>
+                <p class="text-[11px] text-amber-900">
+                  ${isOnlineNow
+                    ? 'มีการแก้ไขข้อมูล (เช่น คำอธิบาย ชื่ออัลบั้ม หรือการตั้งค่า) ที่ยังไม่ได้ส่งขึ้น Supabase Cloud'
+                    : 'ตอนนี้ออฟไลน์ — ระบบจะซิงก์ข้อมูลขึ้นทีมอัตโนมัติเมื่อกลับมาออนไลน์'}
+                </p>
+              </div>
+              <button type="button" onclick="syncFromCloud(false, false)"
+                class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-2xs cursor-pointer shrink-0">
+                ซิงก์ขึ้น Cloud ทันที
+              </button>
+            `;
           } else {
-            albPanel.className = 'mb-4 p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-emerald-950 flex flex-wrap items-center justify-between gap-2 text-xs';
+            albPanel.className = 'mb-4 p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-emerald-950 flex flex-wrap items-center justify-between gap-2 text-xs';
             albPanel.innerHTML = `
               <div class="flex items-center gap-2 font-semibold">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -3567,14 +3595,33 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
           };
         });
 
-        if (activeSyncItems.length === 0 && pendingAlbums.length === 0) {
+        if (activeSyncItems.length === 0 && pendingAlbums.length === 0 && !pendingSync) {
           adminMon.className = 'mb-5 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/90 text-emerald-950 flex flex-wrap items-center justify-between gap-2 text-xs';
           adminMon.innerHTML = `
             <div class="flex items-center gap-2 font-bold">
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-              <span>สถานะ Cloud ของทีม (มุมมองแอดมิน): รูปภาพทุกอัลบั้มอัปโหลดขึ้น Supabase Cloud ครบแล้ว</span>
+              <span>สถานะ Cloud ของทีม (มุมมองแอดมิน): รูปภาพและข้อมูลทุกอัลบั้มซิงก์ขึ้น Supabase Cloud ครบแล้ว</span>
             </div>
             <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">พร้อมแชร์ทั้งทีม • 0 นาที</span>
+          `;
+        } else if (activeSyncItems.length === 0 && pendingAlbums.length === 0 && pendingSync) {
+          adminMon.className = 'mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs';
+          adminMon.innerHTML = `
+            <div class="space-y-0.5 min-w-0">
+              <p class="font-bold flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                <span>สถานะ Cloud ของทีม (มุมมองแอดมิน): รูปภาพขึ้น Cloud ครบแล้ว แต่เครื่องนี้ยังมีข้อมูลรอซิงก์ขึ้นทีม</span>
+              </p>
+              <p class="text-[11px] text-amber-900">
+                ${isOnlineNow
+                  ? 'มีการแก้ไขข้อมูลอัลบั้ม คำอธิบาย หรือการตั้งค่าในเครื่องนี้ที่ยังไม่ได้ส่งขึ้น Supabase Cloud'
+                  : 'ตอนนี้ออฟไลน์ — ระบบจะซิงก์ข้อมูลขึ้นทีมอัตโนมัติเมื่อกลับมาออนไลน์'}
+              </p>
+            </div>
+            <button type="button" onclick="syncFromCloud(false, false)"
+              class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-2xs cursor-pointer shrink-0">
+              ซิงก์ขึ้น Cloud ทันที
+            </button>
           `;
         } else {
           adminMon.className = 'mb-5 p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sky-950 space-y-2.5 text-xs';
@@ -3614,6 +3661,17 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
               </div>
             `;
           });
+
+          if (pendingAlbums.length > 0 && !isSyncingCloud) {
+            htmlRows += `
+              <div class="flex justify-end pt-1">
+                <button type="button" onclick="syncFromCloud(false, false)"
+                  class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-2xs cursor-pointer">
+                  ส่งรูปที่ค้างขึ้น Cloud ทันที
+                </button>
+              </div>
+            `;
+          }
 
           adminMon.innerHTML = htmlRows;
         }
@@ -7154,16 +7212,16 @@ function openNewAlbumModal() {
         const saved = localStorage.getItem(UPLOAD_MODE_KEY);
         if (saved === 'line' || saved === 'normal') return saved;
       } catch (e) {}
-      return 'normal';
+      return 'line';
     }
 
     function getUploadQualityConfig() {
-      return UPLOAD_QUALITY_PRESETS[getUploadQualityMode()] || UPLOAD_QUALITY_PRESETS.normal;
+      return UPLOAD_QUALITY_PRESETS[getUploadQualityMode()] || UPLOAD_QUALITY_PRESETS.line;
     }
 
     function syncUploadQualityModeUI() {
       const mode = getUploadQualityMode();
-      const cfg = UPLOAD_QUALITY_PRESETS[mode] || UPLOAD_QUALITY_PRESETS.normal;
+      const cfg = UPLOAD_QUALITY_PRESETS[mode] || UPLOAD_QUALITY_PRESETS.line;
       const btnNormal = document.getElementById('btn-upload-mode-normal');
       const btnLine = document.getElementById('btn-upload-mode-line');
       const descEl = document.getElementById('upload-mode-desc');
