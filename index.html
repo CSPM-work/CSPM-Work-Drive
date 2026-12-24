@@ -1145,7 +1145,10 @@
       <form onsubmit="createAlbum(event)" novalidate class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
         <!-- ผังโครงสร้างหลัก: CSPM Facility Services / Customer -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1.5">โครงสร้างหลัก *</label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label class="block text-xs font-semibold text-slate-600">โครงสร้างหลัก *</label>
+            <span id="album-type-fixed-badge" class="hidden px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">ล็อกตามโฟลเดอร์ที่เปิดอยู่</span>
+          </div>
           <input type="hidden" id="album-type" value="facility" />
           <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#F5F7FA] rounded-xl border border-slate-200/80">
             <button type="button" id="album-type-btn-facility" onclick="setNewAlbumType('facility')" class="py-2 px-2 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 transition cursor-pointer">
@@ -1162,9 +1165,12 @@
 
         <!-- CSPM Facility Services Branch Selector (ตามผัง: Fire & Security Service / Air Conditioning Services / UPS Services / Service Center) -->
         <div id="album-fac-branch-wrap" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-bold text-slate-800">หมวดใน CSPM Facility Services *</label>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-red-50 text-[#EB2D2D] font-semibold">ตามผังโครงสร้าง</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <label class="text-xs font-bold text-slate-800">หมวดใน CSPM Facility Services *</label>
+              <span id="album-fac-branch-fixed-badge" class="hidden px-2 py-0.5 rounded-full bg-red-100 text-[#EB2D2D] text-[10px] font-bold">ล็อกตามหมวดที่เลือก</span>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-red-50 text-[#EB2D2D] font-semibold shrink-0">ตามผังโครงสร้าง</span>
           </div>
           <select id="album-fac-branch" onchange="onAlbumDiagramBranchChange()"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:border-[#EB2D2D] outline-none">
@@ -2893,13 +2899,48 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         .map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
     }
 
-    function setNewAlbumType(t) {
+    function getCurrentLockedAlbumType() {
+      if (typeof isServiceCenterFlow !== 'undefined' && isServiceCenterFlow) return 'facility';
+      if (navPath && navPath.client && String(navPath.client).trim()) {
+        return typeOfClient(navPath.client) || currentAlbumType || 'facility';
+      }
+      return '';
+    }
+
+    function setNewAlbumType(t, opts = {}) {
+      const lockedType = getCurrentLockedAlbumType();
+      if (lockedType && !opts.force) {
+        t = lockedType;
+      }
       t = (t === 'facility' || t === 'safety') ? t : 'customer';
       document.getElementById('album-type').value = t;
-      document.getElementById('album-type-btn-customer').className = t === 'customer' ? TYPE_BTN_ON : TYPE_BTN_OFF;
-      document.getElementById('album-type-btn-facility').className = t === 'facility' ? TYPE_BTN_ON : TYPE_BTN_OFF;
-      const safetyBtn = document.getElementById('album-type-btn-safety');
-      if (safetyBtn) safetyBtn.className = t === 'safety' ? TYPE_BTN_ON : TYPE_BTN_OFF;
+
+      const btnMap = {
+        facility: document.getElementById('album-type-btn-facility'),
+        customer: document.getElementById('album-type-btn-customer'),
+        safety: document.getElementById('album-type-btn-safety')
+      };
+      const TYPE_BTN_LOCKED_ON = 'py-2 px-2 rounded-lg text-xs font-semibold bg-[#1B212C] text-white shadow-2xs flex items-center justify-center gap-1.5 cursor-not-allowed opacity-95';
+      const TYPE_BTN_LOCKED_OFF = 'py-2 px-2 rounded-lg text-xs font-semibold text-slate-400 flex items-center justify-center gap-1.5 cursor-not-allowed opacity-45';
+
+      Object.keys(btnMap).forEach(key => {
+        const btn = btnMap[key];
+        if (!btn) return;
+        const isActive = key === t;
+        if (lockedType) {
+          btn.disabled = true;
+          btn.className = isActive ? TYPE_BTN_LOCKED_ON : TYPE_BTN_LOCKED_OFF;
+          btn.title = isActive ? 'ล็อกตามโฟลเดอร์ที่เปิดอยู่' : 'ไม่สามารถสลับโครงสร้างหลักขณะเพิ่มอัลบั้มจากภายในโฟลเดอร์นี้';
+        } else {
+          btn.disabled = false;
+          btn.className = isActive ? TYPE_BTN_ON : TYPE_BTN_OFF;
+          btn.title = '';
+        }
+      });
+
+      const typeFixedBadge = document.getElementById('album-type-fixed-badge');
+      if (typeFixedBadge) typeFixedBadge.classList.toggle('hidden', !lockedType);
+
       const label = document.getElementById('album-client-label');
       const input = document.getElementById('album-client');
       if (t === 'facility') {
@@ -2920,7 +2961,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
     function syncNewAlbumTypeFromClient() {
       const val = (document.getElementById('album-client').value || '').trim();
       const found = typeOfClient(val);
-      if (found && found !== document.getElementById('album-type').value) {
+      if (!getCurrentLockedAlbumType() && found && found !== document.getElementById('album-type').value) {
         setNewAlbumType(found);
         onAlbumDiagramBranchChange();
       }
@@ -6595,14 +6636,31 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       updateAlbumCoverPreviewUI(mode, '', '50% 50%');
     }
 
-        function onAlbumDiagramBranchChange() {
+        function getCurrentLockedFacBranch() {
+      if (isServiceCenterFlow) return 'Service Center';
+      if (!navPath || !navPath.client) return '';
+      const c = String(navPath.client).trim();
+      if (!c) return '';
+      const t = typeOfClient(c) || currentAlbumType;
+      if (t !== 'facility') return '';
+      if (isServiceCenterClientName(c)) return 'Service Center';
+      if (isAirConditioningClientName(c)) return 'Air Conditioning Services';
+      if (/ups/i.test(c)) return 'UPS Services';
+      if (isFireSecurityClientName(c)) return 'Fire & Security Service';
+      return '';
+    }
+
+    function onAlbumDiagramBranchChange() {
       const albumType = document.getElementById('album-type').value;
       const branchWrap = document.getElementById('album-fac-branch-wrap');
       const branchSel = document.getElementById('album-fac-branch');
+      const branchFixedBadge = document.getElementById('album-fac-branch-fixed-badge');
       const fsBox = document.getElementById('album-fs-teams-box');
       const acBox = document.getElementById('album-ac-jobtype-box');
       const scBox = document.getElementById('album-sc-region-box');
       const scCb = document.getElementById('album-is-sc');
+      const clientWrap = document.getElementById('album-client-field-wrap');
+      if (clientWrap) clientWrap.classList.remove('hidden');
       const clientInp = document.getElementById('album-client');
       const clientLabel = document.getElementById('album-client-label');
       const prodWrap = document.getElementById('album-product-field-wrap');
@@ -6620,7 +6678,20 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       onAlbumSkipProductToggle();
 
       const majorCustWrap = document.getElementById('album-cust-major-wrap');
+      const unlockClientAndBranch = () => {
+        if (branchSel) {
+          branchSel.disabled = false;
+          branchSel.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:border-[#EB2D2D] outline-none';
+        }
+        if (branchFixedBadge) branchFixedBadge.classList.add('hidden');
+        if (clientInp) {
+          clientInp.readOnly = false;
+          clientInp.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-sm focus:border-[#EB2D2D] outline-none';
+        }
+      };
+
       if (albumType === 'safety') {
+        unlockClientAndBranch();
         if (branchWrap) branchWrap.classList.add('hidden');
         if (majorCustWrap) majorCustWrap.classList.add('hidden');
         if (scCb) scCb.checked = false;
@@ -6638,6 +6709,7 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
         return;
       }
       if (albumType !== 'facility') {
+        unlockClientAndBranch();
         if (branchWrap) branchWrap.classList.add('hidden');
         if (majorCustWrap) majorCustWrap.classList.remove('hidden');
         if (scCb) scCb.checked = false;
@@ -6662,6 +6734,22 @@ if (data && data.updated_at) lastSyncedUpdatedAt = data.updated_at;
       if (divWrap) divWrap.classList.add('hidden');
       if (teamWrap) teamWrap.classList.add('hidden');
       if (scSiteWrap) scSiteWrap.classList.add('hidden');
+
+      const lockedBranch = getCurrentLockedFacBranch();
+      if (lockedBranch) {
+        if (branchSel) {
+          branchSel.value = lockedBranch;
+          branchSel.disabled = true;
+          branchSel.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-sm font-semibold cursor-not-allowed outline-none';
+        }
+        if (branchFixedBadge) branchFixedBadge.classList.remove('hidden');
+        if (clientInp) {
+          clientInp.readOnly = true;
+          clientInp.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 text-sm font-semibold cursor-not-allowed outline-none';
+        }
+      } else {
+        unlockClientAndBranch();
+      }
 
       const branch = branchSel ? branchSel.value : 'Fire & Security Service';
       if (clientInp && (!clientInp.value || ['Fire & Security Service', 'Air Conditioning Services', 'UPS Services', 'Service Center'].includes(clientInp.value))) {
@@ -6756,20 +6844,42 @@ function openNewAlbumModal() {
       const datePicker = document.getElementById('album-date-picker');
       const thaiDateInp = document.getElementById('album-thai-date');
       const noteInp = document.getElementById('album-note');
+      const branchSel = document.getElementById('album-fac-branch');
+      const fsTeamInp = document.getElementById('album-fs-team-input');
+      const custInpNew = document.getElementById('album-fac-customer');
 
-      clientInp.value = navPath.client || '';
-      const targetType = navPath.client ? (typeOfClient(navPath.client) || currentAlbumType) : currentAlbumType;
+      // Preserve the current folder name BEFORE setNewAlbumType() triggers onAlbumDiagramBranchChange()
+      const origClient = navPath.client || '';
+      const isScByClient = isServiceCenterClientName(origClient);
+      const isScInit = isServiceCenterFlow || isScByClient || (navPath.dept && isServiceCenterDeptName(navPath.dept));
+      const targetType = origClient ? (typeOfClient(origClient) || currentAlbumType) : currentAlbumType;
+
+      // Set #album-fac-branch to match the current Facility folder FIRST so clientInp is never overwritten
+      if (branchSel && targetType === 'facility') {
+        if (isScByClient || isScInit) {
+          branchSel.value = 'Service Center';
+        } else if (isAirConditioningClientName(origClient)) {
+          branchSel.value = 'Air Conditioning Services';
+        } else if (/ups/i.test(origClient)) {
+          branchSel.value = 'UPS Services';
+        } else {
+          branchSel.value = 'Fire & Security Service';
+        }
+      }
+
+      clientInp.value = origClient || (isScInit ? 'Service Center' : '');
       setNewAlbumType(targetType);
-      const isMajorHere = targetType === 'customer' && navPath.client && isMajorCustomerClient(navPath.client);
+
+      const isMajorHere = targetType === 'customer' && origClient && isMajorCustomerClient(origClient);
       const majorCb = document.getElementById('album-is-major-cust');
       const branchInp = document.getElementById('album-cust-branch');
       if (majorCb) majorCb.checked = !!isMajorHere;
-      const custPref = (targetType === 'customer' && navPath.client) ? getCustomerSkipPref(navPath.client) : { skipDept: false, skipProduct: false };
+      const custPref = (targetType === 'customer' && origClient) ? getCustomerSkipPref(origClient) : { skipDept: false, skipProduct: false };
       const skipDeptCb = document.getElementById('album-skip-dept');
-      const isSkipDeptHere = (navPath.dept === NO_DEPT_TOKEN || navPath.product === NO_DEPT_TOKEN) || (targetType === 'customer' && !!navPath.client && custPref.skipDept);
+      const isSkipDeptHere = (navPath.dept === NO_DEPT_TOKEN || navPath.product === NO_DEPT_TOKEN) || (targetType === 'customer' && !!origClient && custPref.skipDept);
       if (skipDeptCb) skipDeptCb.checked = !!isSkipDeptHere;
       const skipProdCb = document.getElementById('album-skip-product');
-      const isSkipHere = (navPath.product === NO_PRODUCT_TOKEN || navPath.facCustomer === NO_PRODUCT_TOKEN) || (targetType === 'customer' && !!navPath.client && custPref.skipProduct);
+      const isSkipHere = (navPath.product === NO_PRODUCT_TOKEN || navPath.facCustomer === NO_PRODUCT_TOKEN) || (targetType === 'customer' && !!origClient && custPref.skipProduct);
       if (skipProdCb) skipProdCb.checked = !!isSkipHere;
       if (isMajorHere) {
         if (branchInp) branchInp.value = (navPath.dept && navPath.dept !== '__DIRECT_FAC__' && navPath.dept !== NO_DEPT_TOKEN) ? navPath.dept : '';
@@ -6790,8 +6900,6 @@ function openNewAlbumModal() {
       thaiDateInp.value = today.thai;
       noteInp.value = '';
 
-      const isScByClient = isServiceCenterClientName(clientInp.value);
-      const isScInit = isServiceCenterFlow || isScByClient || (navPath.dept && isServiceCenterDeptName(navPath.dept));
       const scCb = document.getElementById('album-is-sc');
       if (scCb) scCb.checked = !!isScInit;
       const centerInit = scPath.center || (isScByClient ? navPath.dept : '') || '';
@@ -6801,32 +6909,33 @@ function openNewAlbumModal() {
       if (isScInit && prodInp && scPath.product) prodInp.value = scPath.product;
       syncNewAlbumModeUi();
 
-      const branchSel = document.getElementById('album-fac-branch');
-      const fsTeamInp = document.getElementById('album-fs-team-input');
-      const custInpNew = document.getElementById('album-fac-customer');
-      const curClientStr = String(clientInp.value || '');
-      if (/air\s*conditioning/i.test(curClientStr) && branchSel) branchSel.value = 'Air Conditioning Services';
-      else if (/ups/i.test(curClientStr) && branchSel) branchSel.value = 'UPS Services';
-      else if (/service\s*center/i.test(curClientStr) || isScInit) {
-        if (branchSel) branchSel.value = 'Service Center';
-      } else if (branchSel) {
-        branchSel.value = 'Fire & Security Service';
+      const curClientStr = String(origClient || clientInp.value || '');
+      if (branchSel && targetType === 'facility') {
+        if (isScByClient || isScInit) {
+          branchSel.value = 'Service Center';
+        } else if (isAirConditioningClientName(curClientStr)) {
+          branchSel.value = 'Air Conditioning Services';
+        } else if (/ups/i.test(curClientStr)) {
+          branchSel.value = 'UPS Services';
+        } else {
+          branchSel.value = 'Fire & Security Service';
+        }
       }
       const acJobSel = document.getElementById('album-ac-jobtype');
       if (isAirConditioningClientName(curClientStr)) {
         if (custInpNew) custInpNew.value = (navPath.dept && navPath.dept !== '__DIRECT_FAC__') ? navPath.dept : '';
         if (acJobSel) acJobSel.value = (navPath.product === 'CM') ? 'CM' : 'PM';
-        if (prodInp) prodInp.value = navPath.facCustomer || '';
+        if (prodInp) prodInp.value = (navPath.facCustomer && navPath.facCustomer !== NO_PRODUCT_TOKEN) ? navPath.facCustomer : '';
       } else if (isFireSecurityClientName(curClientStr)) {
         if (fsTeamInp) fsTeamInp.value = (navPath.dept && navPath.dept !== '__DIRECT_FAC__') ? navPath.dept : '';
         if (custInpNew) custInpNew.value = navPath.product || '';
-        if (prodInp) prodInp.value = navPath.facCustomer || '';
+        if (prodInp) prodInp.value = (navPath.facCustomer && navPath.facCustomer !== NO_PRODUCT_TOKEN) ? navPath.facCustomer : '';
       } else {
         if (fsTeamInp) {
           fsTeamInp.value = FIRE_SECURITY_TEAMS.includes(navPath.dept) ? navPath.dept : (navPath.product && FIRE_SECURITY_TEAMS.includes(navPath.product) ? navPath.product : '');
         }
         if (custInpNew) {
-          custInpNew.value = navPath.facCustomer || '';
+          custInpNew.value = scPath.site || navPath.facCustomer || '';
         }
       }
       onAlbumDiagramBranchChange();
